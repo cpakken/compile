@@ -1,0 +1,114 @@
+import { realpathSync } from 'node:fs'
+import { mkdir, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import type { ResolvedCompileConfig } from '../config'
+import { toAssetRoute } from './asset-routes'
+import type { DiscoveredAsset } from './discover-assets'
+
+export interface StagingFiles {
+  entryFile: string
+  assetsFile: string
+}
+
+const RUNTIME_START_FILE = path.resolve(import.meta.dir, '../runtime/start.ts')
+
+export async function generateStagingFiles(
+  stagingDirectory: string,
+  config: ResolvedCompileConfig,
+  assets: readonly DiscoveredAsset[]
+): Promise<StagingFiles> {
+  await mkdir(stagingDirectory, { recursive: true })
+
+  const assetsFile = path.join(stagingDirectory, 'embedded-assets.gen.ts')
+  const entryFile = path.join(stagingDirectory, 'entry.gen.ts')
+
+  await writeFile(assetsFile, renderAssetsModule(stagingDirectory, assets))
+  await writeFile(entryFile, renderEntryModule(stagingDirectory, config))
+
+  return { entryFile, assetsFile }
+}
+
+function renderAssetsModule(
+  stagingDirectory: string,
+  assets: readonly DiscoveredAsset[]
+): string {
+  const imports = assets
+    .map(
+      (asset, index) =>
+        `import asset${String(index)} from ${quote(toImportSpecifier(stagingDirectory, asset.absolutePath))} with { type: 'file' }`
+    )
+    .join('\n')
+
+  const entries = assets
+    .map(
+      (asset, index) => `  {
+    route: ${quote(asset.route)},
+    path: asset${String(index)} as unknown as string,
+    contentType: ${quote(asset.contentType)},
+    size: ${String(asset.size)},
+    hash: ${quote(asset.hash)},
+    immutable: ${String(asset.immutable)},
+  }`
+    )
+    .join(',\n')
+
+  return `${generatedHeader()}${imports ? `${imports}\n\n` : ''}export const embeddedAssets = [${entries ? `\n${entries},\n` : ''}] as const
+`
+}
+
+function renderEntryModule(stagingDirectory: string, config: ResolvedCompileConfig): string {
+  const runtimeImport = quote(toImportSpecifier(stagingDirectory, RUNTIME_START_FILE))
+  const runtimeConfig = JSON.stringify(config.runtime)
+  const application = config.application
+
+  if (application.kind === 'fetch') {
+    const applicationImport = quote(toImportSpecifier(stagingDirectory, application.entry))
+    return `${generatedHeader()}import targetApplication from ${applicationImport}
+import { startRuntime } from ${runtimeImport}
+import { embeddedAssets } from './embedded-assets.gen.ts'
+
+await startRuntime({
+  application: { kind: 'fetch', handler: targetApplication },
+  assets: embeddedAssets,
+  config: ${runtimeConfig},
+})
+`
+  }
+
+  const fallbackRoute = toAssetRoute(application.assets.routePrefix, application.fallback)
+  return `${generatedHeader()}import { startRuntime } from ${runtimeImport}
+import { embeddedAssets } from './embedded-assets.gen.ts'
+
+await startRuntime({
+  application: { kind: 'spa', fallbackRoute: ${quote(fallbackRoute)} },
+  assets: embeddedAssets,
+  config: ${runtimeConfig},
+})
+`
+}
+
+function toImportSpecifier(fromDirectory: string, targetPath: string): string {
+  const canonicalFromDirectory = realpathSync(fromDirectory)
+  const canonicalTargetPath = realpathSync(targetPath)
+  const relativePath = path.relative(canonicalFromDirectory, canonicalTargetPath)
+  if (path.isAbsolute(relativePath)) return toPosixPath(canonicalTargetPath)
+
+  const specifier = toPosixPath(relativePath)
+  return specifier.startsWith('.') ? specifier : `./${specifier}`
+}
+
+function toPosixPath(value: string): string {
+  return value.split(path.sep).join(path.posix.sep)
+}
+
+function generatedHeader(): string {
+  return `// Generated temporarily by bun-single-compile. Do not edit.
+// @ts-nocheck
+/* oxlint-disable */
+
+`
+}
+
+function quote(value: string): string {
+  return JSON.stringify(value).replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029')
+}

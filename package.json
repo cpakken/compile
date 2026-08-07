@@ -1,0 +1,36 @@
+{
+  "name": "bun-single-compile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "bun-single-compile": "./src/cli.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "test:ai": "AGENT=1 bun test --parallel=6",
+    "test:integration": "bun test ./test/integration/spa.integration.ts",
+    "typecheck": "tsc --noEmit --pretty false",
+    "lint": "oxlint --format=agent --quiet",
+    "format": "oxfmt"
+  },
+  "dependencies": {
+    "commander": "^15.0.0",
+    "get-port": "^7.2.0",
+    "picocolors": "^1.1.1",
+    "qrcode-terminal": "^0.12.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.14",
+    "@types/qrcode-terminal": "^0.12.2",
+    "oxfmt": "^0.62.0",
+    "oxlint": "^1.77.0",
+    "typescript": "^7.0.2"
+  }
+}

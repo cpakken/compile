@@ -1,0 +1,53 @@
+import pc from 'picocolors'
+import qrcode from 'qrcode-terminal'
+import { getLocalUrls, getNetworkUnavailableReason, getNetworkUrls } from './network'
+
+const STARTUP_LABEL_WIDTH = 10
+
+export const log = {
+  error: (message: string) => console.error(`${pc.red('[ERROR]')} ${message}`),
+  warning: (message: string) => console.warn(`${pc.yellow('[WARNING]')} ${message}`),
+}
+
+export function printStartupDetails(name: string, port: number, host: string): void {
+  const localUrls = getLocalUrls(port, host)
+  const networkUrls = getNetworkUrls(port, host)
+
+  console.log('')
+  console.log(`${pc.green('Ready')} ${pc.bold(`${name} is running`)}`)
+  printStartupRow('Port', String(port))
+  printStartupRows(
+    'Local',
+    localUrls.map((url) => pc.cyan(url))
+  )
+  printStartupRows(
+    'Network',
+    networkUrls.length > 0
+      ? networkUrls.map((url) => pc.cyan(url))
+      : [pc.dim(getNetworkUnavailableReason(host))]
+  )
+  printNetworkQrCode(networkUrls[0])
+  console.log('')
+}
+
+function printStartupRows(label: string, values: string[]): void {
+  for (const [index, value] of values.entries()) {
+    printStartupRow(index === 0 ? label : '', value)
+  }
+}
+
+function printNetworkQrCode(networkUrl: string | undefined): void {
+  if (!networkUrl) return
+
+  printStartupRow('Scan', pc.dim('network URL QR code'))
+  qrcode.generate(networkUrl, { small: true }, (qrCode) => {
+    for (const line of qrCode.split('\n')) {
+      printStartupRow('', line)
+    }
+  })
+}
+
+function printStartupRow(label: string, value: string): void {
+  const formattedLabel = label ? `${label}:` : ''
+  console.log(`  ${pc.dim(formattedLabel.padEnd(STARTUP_LABEL_WIDTH))}${value}`)
+}
