@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { CompileTarget, ResolvedCompileConfig } from '../config'
 import { toAssetRoute } from './asset-routes'
+import { buildControlUi } from './control-ui'
 import { discoverAssets } from './discover-assets'
 import { generateStagingFiles } from './staging'
 import { getExecutableFileName, parseCompileTarget } from './targets'
@@ -59,7 +60,15 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
   )
 
   try {
-    const { entryFile } = await generateStagingFiles(stagingDirectory, config, assets)
+    const controlAssets = config.control
+      ? await buildControlUi(path.join(stagingDirectory, 'control-ui'))
+      : []
+    const { entryFile } = await generateStagingFiles(
+      stagingDirectory,
+      config,
+      assets,
+      controlAssets
+    )
     const results: CompileResult[] = []
 
     for (const [index, target] of targets.entries()) {
@@ -83,7 +92,7 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
         target,
         outputFile,
         size: outputStat.size,
-        assetCount: assets.length,
+        assetCount: assets.length + controlAssets.length,
       })
     }
 

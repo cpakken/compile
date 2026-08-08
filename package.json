@@ -11,24 +11,48 @@
   },
   "files": [
     "src",
+    "control-ui",
     "README.md"
   ],
   "scripts": {
+    "dev": "bun src/dev-harness.ts",
     "test:ai": "AGENT=1 bun test --parallel=6",
-    "test:integration": "bun test ./test/integration/spa.integration.ts",
-    "typecheck": "tsc --noEmit --pretty false",
+    "test:integration": "bun test ./test/integration/spa.integration.ts && bun test ./test/integration/fetch-lifecycle.integration.ts",
+    "typecheck": "tsc --noEmit --pretty false && tsc -p control-ui/tsconfig.app.json --noEmit --pretty false",
     "lint": "oxlint --format=agent --quiet",
     "format": "oxfmt"
   },
   "dependencies": {
+    "@base-ui/react": "^1.7.0",
+    "@fontsource-variable/geist": "^5.3.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@tailwindcss/vite": "^4.3.3",
+    "@tanstack/react-query": "^5.101.4",
+    "@tanstack/react-router": "^1.170.23",
+    "@tanstack/router-plugin": "^1.168.27",
+    "@vitejs/plugin-react": "^6.0.5",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
     "commander": "^15.0.0",
     "get-port": "^7.2.0",
+    "lucide-react": "^1.30.0",
     "picocolors": "^1.1.1",
-    "qrcode-terminal": "^0.12.0"
+    "qrcode-terminal": "^0.12.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "shadcn": "^4.16.2",
+    "sonner": "^2.0.7",
+    "tailwind-merge": "^3.6.0",
+    "tailwindcss": "^4.3.3",
+    "tw-animate-css": "^1.4.0",
+    "vite": "^8.2.1"
   },
   "devDependencies": {
     "@types/bun": "^1.3.14",
+    "@types/node": "^26.2.0",
     "@types/qrcode-terminal": "^0.12.2",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
     "oxfmt": "^0.62.0",
     "oxlint": "^1.77.0",
     "typescript": "^7.0.2"

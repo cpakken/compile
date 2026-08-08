@@ -1,25 +1,39 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { Database } from 'bun:sqlite'
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import getPort from 'get-port'
 import { compileProject } from '../../src/compiler'
 import { resolveCompileConfig } from '../../src/config'
+import { getCurrentCompileTarget, getDistinctPorts, waitForServer } from './support'
 
 let projectDirectory: string
 let outputFile: string
 let serverProcess: Bun.Subprocess<'ignore', 'ignore', 'pipe'> | undefined
 let port: number
+let controlPort: number
+let offlineBackupOutput: string
 
 beforeAll(async () => {
   projectDirectory = await mkdtemp(path.join(tmpdir(), 'bun-single-compile-spa-'))
   const assetsDirectory = path.join(projectDirectory, 'public')
+  const dataDirectory = path.join(projectDirectory, 'data')
+  const documentsDirectory = path.join(dataDirectory, 'documents')
   await mkdir(assetsDirectory)
+  await mkdir(documentsDirectory, { recursive: true })
   await writeFile(
     path.join(assetsDirectory, 'index.html'),
     '<!doctype html><title>Standalone SPA</title><script src="/app-AbCd1234.js"></script>'
   )
   await writeFile(path.join(assetsDirectory, 'app-AbCd1234.js'), 'globalThis.appLoaded = true')
+  await writeFile(path.join(documentsDirectory, 'document.txt'), 'standalone data')
+  const database = new Database(path.join(dataDirectory, 'app.sqlite'), { create: true })
+  database.exec('CREATE TABLE state (value TEXT NOT NULL); INSERT INTO state VALUES (\'ready\')')
+  database.close()
+  const [selectedControlPort, selectedPublicPort] = await getDistinctPorts(2)
+  if (!selectedControlPort || !selectedPublicPort) throw new Error('Unable to select test ports.')
+  controlPort = selectedControlPort
+  port = selectedPublicPort
 
   const config = resolveCompileConfig(
     {
@@ -35,6 +49,16 @@ beforeAll(async () => {
       runtime: {
         name: 'Standalone SPA',
       },
+      control: {
+        port: controlPort,
+        backup: {
+          destination: 'backups',
+          resources: [
+            { id: 'database', kind: 'sqlite', path: 'data/app.sqlite' },
+            { id: 'documents', kind: 'directory', path: 'data/documents' },
+          ],
+        },
+      },
     },
     projectDirectory
   )
@@ -44,7 +68,14 @@ beforeAll(async () => {
   outputFile = result.outputFile
   await rm(assetsDirectory, { recursive: true, force: true })
 
-  port = await getPort()
+  const backupProcess = Bun.spawnSync([outputFile, 'backup', 'create'], {
+    cwd: projectDirectory,
+  })
+  if (backupProcess.exitCode !== 0) {
+    throw new Error(`Offline backup command failed: ${backupProcess.stderr.toString()}`)
+  }
+  offlineBackupOutput = backupProcess.stdout.toString()
+
   serverProcess = Bun.spawn([outputFile], {
     cwd: projectDirectory,
     env: {
@@ -56,7 +87,8 @@ beforeAll(async () => {
     stderr: 'pipe',
   })
 
-  await waitForServer(port, serverProcess)
+  await waitForServer(port, serverProcess, 'SPA executable')
+  await waitForServer(controlPort, serverProcess, 'SPA control server')
 }, 30_000)
 
 afterAll(async () => {
@@ -76,42 +108,21 @@ describe('SPA executable', () => {
     expect(assetResponse.headers.get('cache-control')).toContain('immutable')
     expect(await assetResponse.text()).toContain('appLoaded')
   })
+
+  test('serves the embedded local control app and protects its API', async () => {
+    const controlResponse = await fetch(`http://127.0.0.1:${String(controlPort)}/`)
+    expect(controlResponse.status).toBe(200)
+    expect(controlResponse.headers.get('content-security-policy')).toContain("default-src 'self'")
+    expect(await controlResponse.text()).toContain('<title>Runtime Control</title>')
+
+    const apiResponse = await fetch(`http://127.0.0.1:${String(controlPort)}/api/status`)
+    expect(apiResponse.status).toBe(401)
+  })
+
+  test('accepts standalone runtime commands after the embedded entry argument', () => {
+    expect(offlineBackupOutput).toContain('Created backup standalone-spa-')
+    const result = Bun.spawnSync([outputFile, '--help'])
+    expect(result.exitCode).toBe(0)
+    expect(result.stdout.toString()).toContain('executable backup restore <id>')
+  })
 })
-
-function getCurrentCompileTarget(): Bun.Build.CompileTarget {
-  if (process.arch !== 'arm64' && process.arch !== 'x64') {
-    throw new Error(`Unsupported integration test architecture: ${process.arch}`)
-  }
-
-  switch (process.platform) {
-    case 'darwin':
-      return `bun-darwin-${process.arch}`
-    case 'linux':
-      return `bun-linux-${process.arch}`
-    case 'win32':
-      return `bun-windows-${process.arch}`
-    default:
-      throw new Error(`Unsupported integration test platform: ${process.platform}`)
-  }
-}
-
-async function waitForServer(
-  serverPort: number,
-  process: Bun.Subprocess<'ignore', 'ignore', 'pipe'>
-): Promise<void> {
-  for (let attempt = 0; attempt < 50; attempt += 1) {
-    const response = await fetch(`http://127.0.0.1:${String(serverPort)}/`, {
-      signal: AbortSignal.timeout(100),
-    }).catch(() => undefined)
-
-    if (response?.ok) return
-    if (process.exitCode !== null) {
-      const errorOutput = await new Response(process.stderr).text()
-      throw new Error(`SPA executable exited during startup: ${errorOutput}`)
-    }
-
-    await Bun.sleep(50)
-  }
-
-  throw new Error('Timed out waiting for the SPA executable to start.')
-}

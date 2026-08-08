@@ -1,0 +1,70 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { compileProject } from '../../src/compiler'
+import { resolveCompileConfig } from '../../src/config'
+import { getCurrentCompileTarget, getDistinctPorts, waitForServer } from './support'
+
+let projectDirectory: string
+let serverProcess: Bun.Subprocess<'ignore', 'ignore', 'pipe'> | undefined
+let port: number
+
+beforeAll(async () => {
+  projectDirectory = await mkdtemp(path.join(tmpdir(), 'bun-single-compile-fetch-'))
+  const entryFile = path.join(projectDirectory, 'server.js')
+  await writeFile(
+    entryFile,
+    `import { appendFileSync } from 'node:fs'
+export const runtimeLifecycle = {
+  migrate() { appendFileSync('lifecycle.log', 'migrate\\n') },
+  verifyData() { appendFileSync('lifecycle.log', 'verify\\n') },
+}
+export default { fetch() { return new Response('fetch application') } }
+`
+  )
+
+  const config = resolveCompileConfig(
+    {
+      application: { kind: 'fetch', entry: 'server.js' },
+      executable: {
+        name: 'standalone-fetch',
+        outputDirectory: 'dist',
+        targets: [getCurrentCompileTarget()],
+      },
+      runtime: { name: 'Standalone Fetch' },
+    },
+    projectDirectory
+  )
+  const [result] = await compileProject({ config })
+  if (!result) throw new Error('Fetch integration compile produced no executable.')
+  await rm(entryFile)
+
+  const [selectedPort] = await getDistinctPorts(1)
+  if (!selectedPort) throw new Error('Unable to select a test port.')
+  port = selectedPort
+  serverProcess = Bun.spawn([result.outputFile], {
+    cwd: projectDirectory,
+    env: { ...process.env, HOST: '127.0.0.1', PORT: String(port) },
+    stdout: 'ignore',
+    stderr: 'pipe',
+  })
+  await waitForServer(port, serverProcess, 'fetch executable')
+}, 30_000)
+
+afterAll(async () => {
+  serverProcess?.kill()
+  await serverProcess?.exited
+  await rm(projectDirectory, { recursive: true, force: true })
+})
+
+describe('fetch executable lifecycle', () => {
+  test('loads the bundled target and runs lifecycle hooks before serving', async () => {
+    const response = await fetch(`http://127.0.0.1:${String(port)}/anything`)
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('fetch application')
+    expect(await readFile(path.join(projectDirectory, 'lifecycle.log'), 'utf8')).toBe(
+      'migrate\nverify\n'
+    )
+  })
+})

@@ -1,3 +1,7 @@
+import type { AccessControlMode } from '../control/contracts'
+
+export type { AccessControlMode } from '../control/contracts'
+
 export type CompileTarget = Bun.Build.CompileTarget
 
 export interface AssetConfig {
@@ -41,10 +45,51 @@ export interface RuntimeConfig {
   fallbackPorts?: PortRange
 }
 
+export interface AccessControlConfig {
+  mode?: AccessControlMode
+}
+
+interface DataResourceConfig {
+  id: string
+  path: string
+}
+
+export interface SqliteDataResourceConfig extends DataResourceConfig {
+  kind: 'sqlite'
+}
+
+export interface DirectoryDataResourceConfig extends DataResourceConfig {
+  kind: 'directory'
+}
+
+export interface FileDataResourceConfig extends DataResourceConfig {
+  kind: 'file'
+}
+
+export type DataResource =
+  | SqliteDataResourceConfig
+  | DirectoryDataResourceConfig
+  | FileDataResourceConfig
+
+export interface BackupConfig {
+  destination: string
+  resources: readonly DataResource[]
+  intervalMinutes?: number
+  retain?: number
+}
+
+export interface ControlPlaneConfig {
+  port?: number
+  stateDirectory?: string
+  access?: AccessControlConfig
+  backup?: BackupConfig
+}
+
 export interface BunSingleCompileConfig {
   application: FetchApplicationConfig | SpaApplicationConfig
   executable: ExecutableConfig
   runtime: RuntimeConfig
+  control?: ControlPlaneConfig
 }
 
 export function defineConfig(config: BunSingleCompileConfig): BunSingleCompileConfig {
