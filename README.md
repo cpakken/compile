@@ -53,6 +53,8 @@ export default defineConfig({
 
 Runtime data paths are resolved from the executable's working directory. Only declared resources are included; the compiler does not scan a parent data directory or infer application files.
 
+Set `control: false` (or omit `control`) to produce a control-free executable. That build does not include the control SPA, local control server, access policy, backup commands, control database, or resource monitoring code.
+
 For a Vite SPA, use the static output directory and HTML fallback:
 
 ```ts
@@ -90,6 +92,8 @@ When `control` is configured, the executable starts a second server bound only t
 The public application still listens on its configured host. Access mode may be `off`, `allow-by-default`, or `deny-by-default`. Exact-address `allow` and `deny` rules override that default, while loopback requests are always allowed. Other clients are identified from Bun's socket address; forwarded IP headers are not trusted. A denied client receives an isolated request form and can be approved or denied in the local control panel.
 
 The control database is stored separately at `<stateDirectory>/control.sqlite`. It owns access requests, address rules, the administrator token, and backup run history; it is not part of the application's declared dataset.
+
+The control SPA uses one WebSocket authorized by a short-lived, single-use ticket. Access changes and one-second resource samples arrive over that connection, with polling as a fallback when it is unavailable. The Resources page shows application and host uptime, CPU and memory use, disk capacity, total public-listener requests, and requests per second. Its 15-minute chart history is held in memory and starts fresh with the executable; it does not collect network-throughput data.
 
 ## Backups and recovery
 

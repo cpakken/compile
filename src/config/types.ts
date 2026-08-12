@@ -89,7 +89,7 @@ export interface BunSingleCompileConfig {
   application: FetchApplicationConfig | SpaApplicationConfig
   executable: ExecutableConfig
   runtime: RuntimeConfig
-  control?: ControlPlaneConfig
+  control?: false | ControlPlaneConfig
 }
 
 export function defineConfig(config: BunSingleCompileConfig): BunSingleCompileConfig {

@@ -8,10 +8,14 @@ import type { DiscoveredAsset } from './discover-assets'
 export interface StagingFiles {
   entryFile: string
   assetsFile: string
-  controlAssetsFile: string
+  controlAssetsFile?: string
 }
 
 const RUNTIME_START_FILE = path.resolve(import.meta.dir, '../runtime/start.ts')
+const CONTROLLED_RUNTIME_START_FILE = path.resolve(
+  import.meta.dir,
+  '../runtime/start-with-control.ts'
+)
 
 export async function generateStagingFiles(
   stagingDirectory: string,
@@ -22,11 +26,15 @@ export async function generateStagingFiles(
   await mkdir(stagingDirectory, { recursive: true })
 
   const assetsFile = path.join(stagingDirectory, 'embedded-assets.gen.ts')
-  const controlAssetsFile = path.join(stagingDirectory, 'embedded-control-assets.gen.ts')
   const entryFile = path.join(stagingDirectory, 'entry.gen.ts')
 
   await writeFile(assetsFile, renderAssetsModule(stagingDirectory, assets))
-  await writeFile(controlAssetsFile, renderAssetsModule(stagingDirectory, controlAssets))
+  const controlAssetsFile = config.control
+    ? path.join(stagingDirectory, 'embedded-control-assets.gen.ts')
+    : undefined
+  if (controlAssetsFile) {
+    await writeFile(controlAssetsFile, renderAssetsModule(stagingDirectory, controlAssets))
+  }
   await writeFile(entryFile, renderEntryModule(stagingDirectory, config))
 
   return { entryFile, assetsFile, controlAssetsFile }
@@ -61,39 +69,43 @@ function renderAssetsModule(
 }
 
 function renderEntryModule(stagingDirectory: string, config: ResolvedCompileConfig): string {
-  const runtimeImport = quote(toImportSpecifier(stagingDirectory, RUNTIME_START_FILE))
+  const runtimeStartFile = config.control
+    ? CONTROLLED_RUNTIME_START_FILE
+    : RUNTIME_START_FILE
+  const runtimeImport = quote(toImportSpecifier(stagingDirectory, runtimeStartFile))
   const runtimeConfig = JSON.stringify(config.runtime)
-  const controlConfig = JSON.stringify(config.control)
+  const controlImport = config.control
+    ? "import { embeddedAssets as embeddedControlAssets } from './embedded-control-assets.gen.ts'\n"
+    : ''
+  const controlOptions = config.control
+    ? `  controlAssets: embeddedControlAssets,\n  control: ${JSON.stringify(config.control)},\n`
+    : ''
   const application = config.application
 
   if (application.kind === 'fetch') {
     const applicationImport = quote(toImportSpecifier(stagingDirectory, application.entry))
     return `${generatedHeader()}import { startRuntime } from ${runtimeImport}
 import { embeddedAssets } from './embedded-assets.gen.ts'
-import { embeddedAssets as embeddedControlAssets } from './embedded-control-assets.gen.ts'
+${controlImport}
 
 await startRuntime({
   application: { kind: 'fetch', load: () => import(${applicationImport}) },
   assets: embeddedAssets,
-  controlAssets: embeddedControlAssets,
   config: ${runtimeConfig},
-  control: ${controlConfig},
-})
+${controlOptions}})
 `
   }
 
   const fallbackRoute = toAssetRoute(application.assets.routePrefix, application.fallback)
   return `${generatedHeader()}import { startRuntime } from ${runtimeImport}
 import { embeddedAssets } from './embedded-assets.gen.ts'
-import { embeddedAssets as embeddedControlAssets } from './embedded-control-assets.gen.ts'
+${controlImport}
 
 await startRuntime({
   application: { kind: 'spa', fallbackRoute: ${quote(fallbackRoute)} },
   assets: embeddedAssets,
-  controlAssets: embeddedControlAssets,
   config: ${runtimeConfig},
-  control: ${controlConfig},
-})
+${controlOptions}})
 `
 }
 

@@ -61,6 +61,78 @@ export interface BackupsResponse {
   runs: BackupRunRecord[]
 }
 
+export type AccessChangedReason =
+  | 'requested'
+  | 'approved'
+  | 'denied'
+  | 'rule-changed'
+  | 'rule-removed'
+
+export interface DiskUsage {
+  label: string
+  path: string
+  usedBytes: number
+  availableBytes: number
+  totalBytes: number
+  usedPercent: number
+}
+
+export interface MetricsSample {
+  sampledAt: number
+  application: {
+    uptimeSeconds: number
+    cpuPercent: number
+    memoryBytes: number
+    requestsTotal: number
+    requestsPerSecond: number
+  }
+  host: {
+    uptimeSeconds: number | null
+    cpuPercent: number | null
+    memoryUsedBytes: number | null
+    memoryTotalBytes: number | null
+  }
+  disks: DiskUsage[]
+  warnings: string[]
+}
+
+export interface MetricsHistoryPoint {
+  sampledAt: number
+  applicationCpuPercent: number
+  applicationMemoryBytes: number
+  requestsPerSecond: number
+  hostCpuPercent: number | null
+  hostMemoryUsedBytes: number | null
+  hostMemoryTotalBytes: number | null
+}
+
+export interface ResourcesResponse {
+  intervalMilliseconds: number
+  historyCapacity: number
+  current: MetricsSample
+  history: MetricsHistoryPoint[]
+}
+
+export interface LiveTicketResponse {
+  ticket: string
+  expiresAt: number
+  url: string
+}
+
+export type ControlServerEvent =
+  | {
+      type: 'connected'
+      serverTime: number
+    }
+  | {
+      type: 'access.changed'
+      reason: AccessChangedReason
+    }
+  | {
+      type: 'metrics.sample'
+      sample: MetricsSample
+    }
+
 export interface ApiErrorResponse {
   error: string
 }

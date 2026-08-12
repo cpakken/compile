@@ -116,8 +116,8 @@ function readConfig(input: unknown): BunSingleCompileConfig {
       'runtime'
     ) as unknown as BunSingleCompileConfig['runtime'],
     control:
-      config.control === undefined
-        ? undefined
+      config.control === undefined || config.control === false
+        ? config.control
         : (readRecord(config.control, 'control') as unknown as ControlPlaneConfig),
   }
 }

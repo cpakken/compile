@@ -1,6 +1,14 @@
 import { Link, Outlet, useRouterState } from '@tanstack/react-router'
-import { DatabaseBackupIcon, LayoutDashboardIcon, ServerCogIcon, ShieldCheckIcon } from 'lucide-react'
+import {
+  ActivityIcon,
+  DatabaseBackupIcon,
+  LayoutDashboardIcon,
+  ServerCogIcon,
+  ShieldCheckIcon,
+} from 'lucide-react'
+import { useLiveConnectionStatus } from '@/components/live-connection'
 import { ThemeSelector } from '@/components/theme'
+import { Badge } from '@/components/ui/badge'
 import {
   Sidebar,
   SidebarContent,
@@ -20,10 +28,12 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 const navigation = [
   { to: '/', label: 'Overview', icon: LayoutDashboardIcon },
   { to: '/access', label: 'Access', icon: ShieldCheckIcon },
+  { to: '/resources', label: 'Resources', icon: ActivityIcon },
   { to: '/backups', label: 'Backups', icon: DatabaseBackupIcon },
 ] as const
 
 export function ControlLayout() {
+  const liveConnection = useLiveConnectionStatus()
   const pathname = useRouterState({ select: (state) => state.location.pathname })
   const page = navigation.find((item) => item.to === pathname) ?? navigation[0]
 
@@ -74,7 +84,24 @@ export function ControlLayout() {
               <SidebarTrigger />
               <h1 className="truncate text-sm font-semibold">{page.label}</h1>
             </div>
-            <ThemeSelector />
+            <div className="flex items-center gap-2">
+              <Badge
+                variant={
+                  liveConnection === 'live'
+                    ? 'secondary'
+                    : liveConnection === 'offline'
+                      ? 'destructive'
+                      : 'outline'
+                }
+              >
+                {liveConnection === 'live'
+                  ? 'Live'
+                  : liveConnection === 'offline'
+                    ? 'Offline'
+                    : 'Connecting'}
+              </Badge>
+              <ThemeSelector />
+            </div>
           </header>
           <main className="flex w-full flex-1 flex-col p-4 md:p-6">
             <Outlet />

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AccessRuleRecord } from '@bsc/control/contracts'
+import { useLiveConnectionStatus } from '@/components/live-connection'
 import { QueryError } from '@/components/query-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -50,10 +51,11 @@ import { formatDateTime } from '@/lib/format'
 
 export function AccessPage() {
   const queryClient = useQueryClient()
+  const liveConnection = useLiveConnectionStatus()
   const access = useQuery({
     queryKey: ['access'],
     queryFn: controlApi.access,
-    refetchInterval: 3_000,
+    refetchInterval: liveConnection === 'live' ? false : 3_000,
   })
   const mutate = useMutation({
     mutationFn: async ({ action, id }: AccessMutation) => {

@@ -9,6 +9,7 @@ import { getCurrentCompileTarget, getDistinctPorts, waitForServer } from './supp
 let projectDirectory: string
 let serverProcess: Bun.Subprocess<'ignore', 'ignore', 'pipe'> | undefined
 let port: number
+let helpOutput: string
 
 beforeAll(async () => {
   projectDirectory = await mkdtemp(path.join(tmpdir(), 'bun-single-compile-fetch-'))
@@ -33,12 +34,19 @@ export default { fetch() { return new Response('fetch application') } }
         targets: [getCurrentCompileTarget()],
       },
       runtime: { name: 'Standalone Fetch' },
+      control: false,
     },
     projectDirectory
   )
   const [result] = await compileProject({ config })
   if (!result) throw new Error('Fetch integration compile produced no executable.')
   await rm(entryFile)
+
+  const helpProcess = Bun.spawnSync([result.outputFile, '--help'])
+  if (helpProcess.exitCode !== 0) {
+    throw new Error(`Standalone executable help failed: ${helpProcess.stderr.toString()}`)
+  }
+  helpOutput = helpProcess.stdout.toString()
 
   const [selectedPort] = await getDistinctPorts(1)
   if (!selectedPort) throw new Error('Unable to select a test port.')
@@ -66,5 +74,10 @@ describe('fetch executable lifecycle', () => {
     expect(await readFile(path.join(projectDirectory, 'lifecycle.log'), 'utf8')).toBe(
       'migrate\nverify\n'
     )
+  })
+
+  test('does not expose or initialize control-plane features', async () => {
+    expect(helpOutput).not.toContain('backup')
+    expect(await Bun.file(path.join(projectDirectory, '.bun-single-compile', 'control.sqlite')).exists()).toBeFalse()
   })
 })

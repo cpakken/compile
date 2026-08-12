@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import type { AccessChangedReason } from './contracts'
 import { ControlState } from './state'
 
 const temporaryDirectories: string[] = []
@@ -19,7 +20,10 @@ describe('ControlState', () => {
     const root = await mkdtemp(path.join(tmpdir(), 'bun-single-compile-control-'))
     temporaryDirectories.push(root)
     const databasePath = path.join(root, 'control.sqlite')
-    const state = new ControlState(databasePath)
+    const accessEvents: AccessChangedReason[] = []
+    const state = new ControlState(databasePath, {
+      onAccessChanged: (reason) => accessEvents.push(reason),
+    })
 
     const token = state.getOrCreateAdminToken()
     const firstRequest = state.requestAccess('192.0.2.10', 'Tablet', null)
@@ -55,6 +59,15 @@ describe('ControlState', () => {
     const deniedRequest = state.requestAccess('192.0.2.11', 'Kiosk', null)
     expect(state.denyRequest(deniedRequest.id).effect).toBe('deny')
     expect(state.getAddressRuleEffect('192.0.2.11')).toBe('deny')
+    expect(accessEvents).toEqual([
+      'requested',
+      'requested',
+      'approved',
+      'rule-changed',
+      'rule-removed',
+      'requested',
+      'denied',
+    ])
     state.close()
 
     const reopened = new ControlState(databasePath)

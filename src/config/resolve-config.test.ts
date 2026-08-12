@@ -140,6 +140,20 @@ describe('resolveCompileConfig', () => {
     })
   })
 
+  test('resolves an explicitly disabled control plane', () => {
+    const config = resolveCompileConfig(
+      {
+        application: { kind: 'spa', assets: 'dist' },
+        executable: { name: 'example' },
+        runtime: { name: 'Example' },
+        control: false,
+      },
+      projectDirectory
+    )
+
+    expect(config.control).toBeUndefined()
+  })
+
   test('resolves and validates access policy modes', () => {
     const config = resolveCompileConfig(
       {

@@ -2,6 +2,8 @@ import type {
   AccessResponse,
   ApiErrorResponse,
   BackupsResponse,
+  LiveTicketResponse,
+  ResourcesResponse,
   RuntimeStatusResponse,
 } from '@bsc/control/contracts'
 
@@ -23,6 +25,8 @@ export const controlApi = {
   status: () => request<RuntimeStatusResponse>('/api/status'),
   access: () => request<AccessResponse>('/api/access'),
   backups: () => request<BackupsResponse>('/api/backups'),
+  resources: () => request<ResourcesResponse>('/api/resources'),
+  liveTicket: () => request<LiveTicketResponse>('/api/live-ticket', { method: 'POST' }),
   approveRequest: (requestId: string) =>
     request(`/api/access/requests/${encodeURIComponent(requestId)}/approve`, { method: 'POST' }),
   denyRequest: (requestId: string) =>
@@ -32,6 +36,12 @@ export const controlApi = {
   removeRule: (ruleId: string) =>
     request(`/api/access/rules/${encodeURIComponent(ruleId)}`, { method: 'DELETE' }),
   runBackup: () => request('/api/backups/run', { method: 'POST' }),
+}
+
+export function createLiveSocketUrl(baseUrl: string, ticket: string): string {
+  const url = new URL(baseUrl)
+  url.searchParams.set('ticket', ticket)
+  return url.href
 }
 
 async function request<T>(pathname: string, init?: RequestInit): Promise<T> {

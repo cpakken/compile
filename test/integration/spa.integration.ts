@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { compileProject } from '../../src/compiler'
 import { resolveCompileConfig } from '../../src/config'
+import type { ControlServerEvent, LiveTicketResponse, ResourcesResponse } from '../../src/control'
 import { getCurrentCompileTarget, getDistinctPorts, waitForServer } from './support'
 
 let projectDirectory: string
@@ -13,6 +14,7 @@ let serverProcess: Bun.Subprocess<'ignore', 'ignore', 'pipe'> | undefined
 let port: number
 let controlPort: number
 let offlineBackupOutput: string
+let adminToken: string
 
 beforeAll(async () => {
   projectDirectory = await mkdtemp(path.join(tmpdir(), 'bun-single-compile-spa-'))
@@ -89,6 +91,15 @@ beforeAll(async () => {
 
   await waitForServer(port, serverProcess, 'SPA executable')
   await waitForServer(controlPort, serverProcess, 'SPA control server')
+  const controlDatabase = new Database(
+    path.join(projectDirectory, '.bun-single-compile', 'control.sqlite')
+  )
+  const tokenRow = controlDatabase
+    .query<{ value: string }, []>("SELECT value FROM settings WHERE key = 'admin_token'")
+    .get()
+  controlDatabase.close()
+  if (!tokenRow) throw new Error('SPA control server did not create an admin token.')
+  adminToken = tokenRow.value
 }, 30_000)
 
 afterAll(async () => {
@@ -119,6 +130,37 @@ describe('SPA executable', () => {
     expect(apiResponse.status).toBe(401)
   })
 
+  test('serves authenticated resource metrics over REST and WebSocket', async () => {
+    await fetch(`http://127.0.0.1:${String(port)}/metrics-test`)
+    await Bun.sleep(1_100)
+
+    const resourcesResponse = await fetch(
+      `http://127.0.0.1:${String(controlPort)}/api/resources`,
+      { headers: { Authorization: `Bearer ${adminToken}` } }
+    )
+    expect(resourcesResponse.status).toBe(200)
+    const resources = (await resourcesResponse.json()) as ResourcesResponse
+    expect(resources.current.application.requestsTotal).toBeGreaterThan(0)
+    expect(resources.current.application.requestsPerSecond).toBeGreaterThanOrEqual(0)
+    expect(resources.current.disks.length).toBeGreaterThan(0)
+
+    const ticketResponse = await fetch(
+      `http://127.0.0.1:${String(controlPort)}/api/live-ticket`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+      }
+    )
+    expect(ticketResponse.status).toBe(201)
+    const liveTicket = (await ticketResponse.json()) as LiveTicketResponse
+    const socketUrl = new URL(liveTicket.url)
+    socketUrl.searchParams.set('ticket', liveTicket.ticket)
+    const socket = new WebSocket(socketUrl)
+    const event = await waitForWebSocketEvent(socket)
+    socket.close()
+    expect(event.type).toBe('connected')
+  })
+
   test('accepts standalone runtime commands after the embedded entry argument', () => {
     expect(offlineBackupOutput).toContain('Created backup standalone-spa-')
     const result = Bun.spawnSync([outputFile, '--help'])
@@ -126,3 +168,28 @@ describe('SPA executable', () => {
     expect(result.stdout.toString()).toContain('executable backup restore <id>')
   })
 })
+
+function waitForWebSocketEvent(socket: WebSocket): Promise<ControlServerEvent> {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(
+      () => reject(new Error('Timed out waiting for the control WebSocket.')),
+      2_000
+    )
+    socket.addEventListener(
+      'message',
+      (message) => {
+        clearTimeout(timeout)
+        resolve(JSON.parse(String(message.data)) as ControlServerEvent)
+      },
+      { once: true }
+    )
+    socket.addEventListener(
+      'error',
+      () => {
+        clearTimeout(timeout)
+        reject(new Error('The control WebSocket failed.'))
+      },
+      { once: true }
+    )
+  })
+}

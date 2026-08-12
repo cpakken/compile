@@ -1,14 +1,27 @@
 import { timingSafeEqual } from 'node:crypto'
 import type { BackupService } from '../backup'
 import type { ResolvedControlPlaneConfig } from '../config'
+import type { ResourceMonitor } from '../monitoring'
 import { createAssetResponse, type EmbeddedAsset } from '../runtime/assets'
 import type {
   AccessResponse,
   ApiErrorResponse,
   BackupsResponse,
+  ControlServerEvent,
+  LiveTicketResponse,
+  ResourcesResponse,
   RuntimeStatusResponse,
 } from './contracts'
+import type { ControlEventHub } from './events'
+import { LiveTicketStore } from './live-tickets'
 import type { ControlState } from './state'
+
+const LIVE_PATH = '/api/live'
+const LIVE_TOPIC = 'control-live'
+
+interface ControlSocketData {
+  connectedAt: number
+}
 
 export interface ControlServerContext {
   applicationName: string
@@ -17,50 +30,102 @@ export interface ControlServerContext {
   assets: readonly EmbeddedAsset[]
   state: ControlState
   backup?: BackupService
+  resources: ResourceMonitor
+  events: ControlEventHub
+  allowedOrigins: readonly string[]
   adminToken: string
 }
 
-export function startControlServer(context: ControlServerContext): Bun.Server<undefined> {
+export interface ControlServerHandle {
+  server: Bun.Server<ControlSocketData>
+  stop(): Promise<void>
+}
+
+export function startControlServer(context: ControlServerContext): ControlServerHandle {
   const assetByRoute = new Map(context.assets.map((asset) => [asset.route, asset]))
   const fallback = context.assets.find((asset) => asset.route === '/index.html')
   if (!fallback) throw new Error('Control UI is missing its index.html asset.')
+  const tickets = new LiveTicketStore()
 
-  return Bun.serve({
+  const server = Bun.serve<ControlSocketData>({
     hostname: '127.0.0.1',
     port: context.config.port,
-    async fetch(request) {
+    async fetch(request, bunServer) {
       try {
         if (!isAllowedControlHost(request, context.config.port)) {
           return new Response('Invalid Host', { status: 421 })
         }
 
         const url = new URL(request.url)
+        if (request.method === 'GET' && url.pathname === LIVE_PATH) {
+          return upgradeLiveConnection(request, url, bunServer, context, tickets)
+        }
         if (url.pathname.startsWith('/api/')) {
-          return await handleApiRequest(request, url, context)
+          return await handleApiRequest(request, url, context, tickets)
         }
 
         const asset = assetByRoute.get(url.pathname) ?? fallback
-        return withSecurityHeaders(createAssetResponse(asset, request))
+        return withSecurityHeaders(createAssetResponse(asset, request), context.config.port)
       } catch (error) {
         return jsonError(error, 500)
       }
+    },
+    websocket: {
+      open(socket) {
+        socket.subscribe(LIVE_TOPIC)
+        socket.send(
+          serializeEvent({
+            type: 'connected',
+            serverTime: Date.now(),
+          })
+        )
+      },
+      message(socket) {
+        socket.close(1003, 'This connection only publishes server events.')
+      },
+      close(socket) {
+        socket.unsubscribe(LIVE_TOPIC)
+      },
     },
     error(error) {
       return jsonError(error, 500)
     },
   })
+
+  const unsubscribe = context.events.subscribe((event) => {
+    server.publish(LIVE_TOPIC, serializeEvent(event))
+  })
+
+  return {
+    server,
+    async stop() {
+      unsubscribe()
+      await server.stop()
+    },
+  }
 }
 
 async function handleApiRequest(
   request: Request,
   url: URL,
-  context: ControlServerContext
+  context: ControlServerContext,
+  tickets: LiveTicketStore
 ): Promise<Response> {
   if (!hasValidAdminToken(request, context.adminToken)) {
     return jsonResponse<ApiErrorResponse>({ error: 'Administrator authorization is required.' }, 401)
   }
-  if (!isAllowedOrigin(request, context.config.port)) {
+  if (!isAllowedOrigin(request, context.config.port, context.allowedOrigins)) {
     return jsonResponse<ApiErrorResponse>({ error: 'Invalid request origin.' }, 403)
+  }
+
+  if (request.method === 'POST' && url.pathname === '/api/live-ticket') {
+    return jsonResponse<LiveTicketResponse>(
+      {
+        ...tickets.issue(),
+        url: `ws://127.0.0.1:${String(context.config.port)}${LIVE_PATH}`,
+      },
+      201
+    )
   }
 
   if (request.method === 'GET' && url.pathname === '/api/status') {
@@ -128,6 +193,10 @@ async function handleApiRequest(
     })
   }
 
+  if (request.method === 'GET' && url.pathname === '/api/resources') {
+    return jsonResponse<ResourcesResponse>(context.resources.snapshot())
+  }
+
   if (request.method === 'POST' && url.pathname === '/api/backups/run') {
     if (!context.backup) {
       return jsonResponse<ApiErrorResponse>({ error: 'Backups are not configured.' }, 409)
@@ -136,6 +205,28 @@ async function handleApiRequest(
   }
 
   return notFound()
+}
+
+function upgradeLiveConnection(
+  request: Request,
+  url: URL,
+  server: Bun.Server<ControlSocketData>,
+  context: ControlServerContext,
+  tickets: LiveTicketStore
+): Response | undefined {
+  if (!isAllowedOrigin(request, context.config.port, context.allowedOrigins)) {
+    return jsonResponse<ApiErrorResponse>({ error: 'Invalid request origin.' }, 403)
+  }
+
+  const ticket = url.searchParams.get('ticket')
+  if (!ticket || !tickets.consume(ticket)) {
+    return jsonResponse<ApiErrorResponse>({ error: 'Live connection authorization failed.' }, 401)
+  }
+
+  const upgraded = server.upgrade(request, { data: { connectedAt: Date.now() } })
+  return upgraded
+    ? undefined
+    : jsonResponse<ApiErrorResponse>({ error: 'WebSocket upgrade failed.' }, 400)
 }
 
 function hasValidAdminToken(request: Request, expectedToken: string): boolean {
@@ -152,22 +243,34 @@ function isAllowedControlHost(request: Request, port: number): boolean {
   return host === `127.0.0.1:${String(port)}` || host === `localhost:${String(port)}`
 }
 
-function isAllowedOrigin(request: Request, port: number): boolean {
+function isAllowedOrigin(
+  request: Request,
+  port: number,
+  additionalOrigins: readonly string[] = []
+): boolean {
   const origin = request.headers.get('origin')
   if (!origin) return true
-  return origin === `http://127.0.0.1:${String(port)}` || origin === `http://localhost:${String(port)}`
+  return (
+    origin === `http://127.0.0.1:${String(port)}` ||
+    origin === `http://localhost:${String(port)}` ||
+    additionalOrigins.includes(origin)
+  )
 }
 
-function withSecurityHeaders(response: Response): Response {
+function withSecurityHeaders(response: Response, port: number): Response {
   const headers = new Headers(response.headers)
   headers.set(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+    `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws://127.0.0.1:${String(port)} ws://localhost:${String(port)}; frame-ancestors 'none'; base-uri 'none'`
   )
   headers.set('Referrer-Policy', 'no-referrer')
   headers.set('X-Content-Type-Options', 'nosniff')
   headers.set('X-Frame-Options', 'DENY')
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+}
+
+function serializeEvent(event: ControlServerEvent): string {
+  return JSON.stringify(event)
 }
 
 function jsonResponse<T>(value: T, status = 200): Response {

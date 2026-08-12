@@ -3,7 +3,7 @@ import path from 'node:path'
 import { createServer } from 'vite'
 import { ControlState } from './control'
 import type { EmbeddedAsset } from './runtime/assets'
-import { startRuntime } from './runtime/start'
+import { startRuntime } from './runtime/start-with-control'
 
 const projectDirectory = path.resolve(import.meta.dir, '..')
 const controlUiDirectory = path.join(projectDirectory, 'control-ui')
@@ -12,6 +12,11 @@ const controlPort = 3401
 const controlUiPort = 5173
 const controlOrigin = `http://127.0.0.1:${String(controlPort)}`
 const controlUiOrigin = `http://127.0.0.1:${String(controlUiPort)}`
+// Vite checks font file paths after Bun resolves package symlinks into its global cache.
+const controlUiFontDirectories = [
+  '@fontsource-variable/geist/package.json',
+  '@fontsource-variable/jetbrains-mono/package.json',
+].map((specifier) => path.dirname(Bun.resolveSync(specifier, controlUiDirectory)))
 
 await mkdir(stateDirectory, { recursive: true })
 
@@ -48,6 +53,7 @@ await startRuntime({
     stateDirectory,
     access: { mode: 'deny-by-default' },
   },
+  controlAllowedOrigins: [controlUiOrigin],
 })
 
 if (process.exitCode) process.exit(process.exitCode)
@@ -59,11 +65,13 @@ const vite = await createServer({
     host: '127.0.0.1',
     port: controlUiPort,
     strictPort: true,
+    fs: {
+      allow: [projectDirectory, ...controlUiFontDirectories],
+    },
     proxy: {
       '/api': {
         target: controlOrigin,
         changeOrigin: true,
-        headers: { Origin: controlOrigin },
       },
     },
   },

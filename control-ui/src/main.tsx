@@ -5,6 +5,7 @@ import { RouterProvider } from '@tanstack/react-router'
 
 import "./index.css"
 import { AuthorizationRequired } from '@/components/authorization-required'
+import { LiveConnectionProvider } from '@/components/live-connection'
 import { ThemeProvider } from '@/components/theme'
 import { Toaster } from '@/components/ui/sonner'
 import { captureAdminToken, hasAdminToken } from '@/lib/control-api'
@@ -26,7 +27,9 @@ createRoot(document.getElementById("root")!).render(
     <ThemeProvider>
       {hasAdminToken() ? (
         <QueryClientProvider client={queryClient}>
-          <RouterProvider router={router} />
+          <LiveConnectionProvider>
+            <RouterProvider router={router} />
+          </LiveConnectionProvider>
         </QueryClientProvider>
       ) : (
         <AuthorizationRequired />

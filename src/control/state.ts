@@ -3,12 +3,17 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import type {
+  AccessChangedReason,
   AccessRequestRecord,
   AccessRequestStatus,
   AccessRuleEffect,
   AccessRuleRecord,
   BackupRunRecord,
 } from './contracts'
+
+export interface ControlStateOptions {
+  onAccessChanged?: (reason: AccessChangedReason) => void
+}
 
 interface AccessRequestRow {
   id: string
@@ -44,8 +49,10 @@ const LAST_SEEN_WRITE_INTERVAL_MS = 60_000
 export class ControlState {
   readonly #database: Database
   readonly #lastSeenWrites = new Map<string, number>()
+  readonly #onAccessChanged: ((reason: AccessChangedReason) => void) | undefined
 
-  constructor(databasePath: string) {
+  constructor(databasePath: string, options: ControlStateOptions = {}) {
+    this.#onAccessChanged = options.onAccessChanged
     mkdirSync(dirname(databasePath), { recursive: true })
     this.#database = new Database(databasePath, { create: true, strict: true })
     this.#database.run('PRAGMA foreign_keys = ON')
@@ -144,7 +151,9 @@ export class ControlState {
       this.#database
         .query('UPDATE access_requests SET label = ?, reason = ? WHERE id = ?')
         .run(label, reason, pending.id)
-      return mapAccessRequest({ ...pending, label, reason })
+      const request = mapAccessRequest({ ...pending, label, reason })
+      this.#onAccessChanged?.('requested')
+      return request
     }
 
     const row: AccessRequestRow = {
@@ -171,7 +180,9 @@ export class ControlState {
         row.created_at,
         row.decided_at
       )
-    return mapAccessRequest(row)
+    const request = mapAccessRequest(row)
+    this.#onAccessChanged?.('requested')
+    return request
   }
 
   listAccess(): { requests: AccessRequestRecord[]; rules: AccessRuleRecord[] } {
@@ -196,11 +207,15 @@ export class ControlState {
   }
 
   approveRequest(requestId: string): AccessRuleRecord {
-    return this.#decideRequest(requestId, 'approved', 'allow')
+    const rule = this.#decideRequest(requestId, 'approved', 'allow')
+    this.#onAccessChanged?.('approved')
+    return rule
   }
 
   denyRequest(requestId: string): AccessRuleRecord {
-    return this.#decideRequest(requestId, 'denied', 'deny')
+    const rule = this.#decideRequest(requestId, 'denied', 'deny')
+    this.#onAccessChanged?.('denied')
+    return rule
   }
 
   setRuleEffect(ruleId: string, effect: AccessRuleEffect): AccessRuleRecord {
@@ -211,13 +226,16 @@ export class ControlState {
       )
       .get(effect, ruleId)
     if (!rule) throw new Error('Access rule was not found.')
-    return mapAccessRule(rule)
+    const mappedRule = mapAccessRule(rule)
+    this.#onAccessChanged?.('rule-changed')
+    return mappedRule
   }
 
   removeRule(ruleId: string): void {
     const result = this.#database.query('DELETE FROM access_rules WHERE id = ?').run(ruleId)
     if (result.changes === 0) throw new Error('Access rule was not found.')
     this.#lastSeenWrites.delete(ruleId)
+    this.#onAccessChanged?.('rule-removed')
   }
 
   getAccessCounts(): { allowed: number; denied: number; pending: number } {

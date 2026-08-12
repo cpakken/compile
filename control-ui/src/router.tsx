@@ -7,6 +7,7 @@ import { ControlLayout } from '@/components/control-layout'
 import { AccessPage } from '@/features/access-page'
 import { BackupsPage } from '@/features/backups-page'
 import { OverviewPage } from '@/features/overview-page'
+import { ResourcesPage } from '@/features/resources-page'
 
 const rootRoute = createRootRoute({ component: ControlLayout })
 
@@ -28,7 +29,18 @@ const backupsRoute = createRoute({
   component: BackupsPage,
 })
 
-const routeTree = rootRoute.addChildren([overviewRoute, accessRoute, backupsRoute])
+const resourcesRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/resources',
+  component: ResourcesPage,
+})
+
+const routeTree = rootRoute.addChildren([
+  overviewRoute,
+  accessRoute,
+  resourcesRoute,
+  backupsRoute,
+])
 
 export const router = createRouter({ routeTree })
 
