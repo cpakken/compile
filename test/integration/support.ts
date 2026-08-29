@@ -17,6 +17,15 @@ export function getCurrentCompileTarget(): Bun.Build.CompileTarget {
   }
 }
 
+/** Bun 1.4 artifacts need their generated ad-hoc signature replaced before macOS will run them. */
+export function signExecutableForCurrentPlatform(outputFile: string): void {
+  if (process.platform !== 'darwin') return
+  const result = Bun.spawnSync(['codesign', '--force', '--sign', '-', outputFile])
+  if (result.exitCode !== 0) {
+    throw new Error(`Unable to sign integration executable: ${result.stderr.toString()}`)
+  }
+}
+
 export async function getDistinctPorts(count: number): Promise<number[]> {
   const start = 20_000
   const end = 60_000

@@ -17,3 +17,10 @@ export type {
   SqliteDataResourceConfig,
   SpaApplicationConfig,
 } from './config'
+export type {
+  RuntimeDiagnostic,
+  RuntimeLifecycle,
+  RuntimeMigration,
+  RuntimeMigrationBackup,
+  RuntimeMigrationState,
+} from './runtime/contracts'

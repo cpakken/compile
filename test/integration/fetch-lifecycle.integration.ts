@@ -4,7 +4,12 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { compileProject } from '../../src/compiler'
 import { resolveCompileConfig } from '../../src/config'
-import { getCurrentCompileTarget, getDistinctPorts, waitForServer } from './support'
+import {
+  getCurrentCompileTarget,
+  getDistinctPorts,
+  signExecutableForCurrentPlatform,
+  waitForServer,
+} from './support'
 
 let projectDirectory: string
 let serverProcess: Bun.Subprocess<'ignore', 'ignore', 'pipe'> | undefined
@@ -18,10 +23,22 @@ beforeAll(async () => {
     entryFile,
     `import { appendFileSync } from 'node:fs'
 export const runtimeLifecycle = {
-  migrate() { appendFileSync('lifecycle.log', 'migrate\\n') },
-  verifyData() { appendFileSync('lifecycle.log', 'verify\\n') },
+  migration: {
+    backup: { kind: 'sqlite', path: 'data/app.sqlite', destination: 'migration-backups' },
+    inspect() { appendFileSync('lifecycle.log', 'inspect\\n'); return { status: 'current' } },
+    apply() { appendFileSync('lifecycle.log', 'apply\\n') },
+    verify() { appendFileSync('lifecycle.log', 'verify\\n') },
+  },
+  checkHealth() { appendFileSync('lifecycle.log', 'health\\n'); return [] },
 }
-export default { fetch() { return new Response('fetch application') } }
+export default {
+  fetch(request) {
+    if (new URL(request.url).pathname === '/client-ip') {
+      return new Response(request.headers.get('x-forwarded-for') ?? 'missing')
+    }
+    return new Response('fetch application')
+  },
+}
 `
   )
 
@@ -40,6 +57,7 @@ export default { fetch() { return new Response('fetch application') } }
   )
   const [result] = await compileProject({ config })
   if (!result) throw new Error('Fetch integration compile produced no executable.')
+  signExecutableForCurrentPlatform(result.outputFile)
   await rm(entryFile)
 
   const helpProcess = Bun.spawnSync([result.outputFile, '--help'])
@@ -72,12 +90,21 @@ describe('fetch executable lifecycle', () => {
     expect(response.status).toBe(200)
     expect(await response.text()).toBe('fetch application')
     expect(await readFile(path.join(projectDirectory, 'lifecycle.log'), 'utf8')).toBe(
-      'migrate\nverify\n'
+      'inspect\nverify\nhealth\n'
     )
   })
 
   test('does not expose or initialize control-plane features', async () => {
     expect(helpOutput).not.toContain('backup')
     expect(await Bun.file(path.join(projectDirectory, '.bun-single-compile', 'control.sqlite')).exists()).toBeFalse()
+  })
+
+  test('overwrites forwarded client IP headers with the socket address', async () => {
+    const response = await fetch(`http://127.0.0.1:${String(port)}/client-ip`, {
+      headers: { 'X-Forwarded-For': '203.0.113.10' },
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('127.0.0.1')
   })
 })

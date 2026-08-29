@@ -6,7 +6,12 @@ import path from 'node:path'
 import { compileProject } from '../../src/compiler'
 import { resolveCompileConfig } from '../../src/config'
 import type { ControlServerEvent, LiveTicketResponse, ResourcesResponse } from '../../src/control'
-import { getCurrentCompileTarget, getDistinctPorts, waitForServer } from './support'
+import {
+  getCurrentCompileTarget,
+  getDistinctPorts,
+  signExecutableForCurrentPlatform,
+  waitForServer,
+} from './support'
 
 let projectDirectory: string
 let outputFile: string
@@ -68,13 +73,17 @@ beforeAll(async () => {
   const [result] = await compileProject({ config })
   if (!result) throw new Error('SPA integration compile produced no executable.')
   outputFile = result.outputFile
+  signExecutableForCurrentPlatform(outputFile)
   await rm(assetsDirectory, { recursive: true, force: true })
 
   const backupProcess = Bun.spawnSync([outputFile, 'backup', 'create'], {
     cwd: projectDirectory,
   })
   if (backupProcess.exitCode !== 0) {
-    throw new Error(`Offline backup command failed: ${backupProcess.stderr.toString()}`)
+    throw new Error(
+      `Offline backup command failed with exit ${String(backupProcess.exitCode)}: ` +
+        backupProcess.stderr.toString()
+    )
   }
   offlineBackupOutput = backupProcess.stdout.toString()
 

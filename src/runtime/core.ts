@@ -1,7 +1,10 @@
 import type { ResolvedRuntimeConfig } from '../config'
 import { createAssetResponse, type EmbeddedAsset } from './assets'
 import { getLocalUrls, getNetworkUrls } from './network'
+import { normalizeClientAddress, withClientAddress } from './request-metadata'
 import { parseHost, parsePort, resolveServerPort } from './startup-config'
+import type { RuntimeLifecycle } from './contracts'
+import { readRuntimeLifecycle } from './lifecycle'
 import { log, printStartupDetails } from './terminal'
 
 export interface FetchHandlerObject {
@@ -10,10 +13,8 @@ export interface FetchHandlerObject {
 
 export type FetchHandler = (request: Request) => Response | Promise<Response>
 
-export interface RuntimeLifecycle {
-  migrate?(): void | Promise<void>
-  verifyData?(): void | Promise<void>
-  close?(): void | Promise<void>
+export interface PublicRequestContext {
+  clientAddress: string | undefined
 }
 
 export type RuntimeApplication =
@@ -28,7 +29,7 @@ export type RuntimeApplication =
 
 export interface StartPublicServerOptions {
   config: ResolvedRuntimeConfig
-  fetch(request: Request, server: Bun.Server<undefined>): Response | Promise<Response>
+  fetch(request: Request, context: PublicRequestContext): Response | Promise<Response>
 }
 
 export async function startPublicServer(
@@ -40,7 +41,10 @@ export async function startPublicServer(
   const server = Bun.serve({
     hostname,
     port,
-    fetch: options.fetch,
+    fetch(request, server) {
+      const clientAddress = normalizeClientAddress(server.requestIP(request)?.address)
+      return options.fetch(withClientAddress(request, clientAddress), { clientAddress })
+    },
     error(error) {
       log.error(`Request error: ${error.message}`)
       return new Response('Internal Server Error', { status: 500 })
@@ -70,7 +74,8 @@ export async function loadRuntimeApplication(application: RuntimeApplication): P
   if (!isRecord(loaded) || !('default' in loaded)) {
     throw new Error('Fetch application entry must have a default export.')
   }
-  const lifecycle = 'runtimeLifecycle' in loaded ? readLifecycle(loaded.runtimeLifecycle) : undefined
+  const lifecycle =
+    'runtimeLifecycle' in loaded ? readRuntimeLifecycle(loaded.runtimeLifecycle) : undefined
   return { handler: loaded.default, lifecycle }
 }
 
@@ -86,21 +91,6 @@ export function createApplicationHandler(
     const asset = assetByRoute.get(new URL(request.url).pathname)
     return asset ? createAssetResponse(asset, request) : fallback(request)
   }
-}
-
-function readLifecycle(value: unknown): RuntimeLifecycle | undefined {
-  if (value === undefined) return undefined
-  if (!isRecord(value)) throw new Error('runtimeLifecycle must be an object.')
-  if (value.migrate !== undefined && typeof value.migrate !== 'function') {
-    throw new Error('runtimeLifecycle.migrate must be a function.')
-  }
-  if (value.verifyData !== undefined && typeof value.verifyData !== 'function') {
-    throw new Error('runtimeLifecycle.verifyData must be a function.')
-  }
-  if (value.close !== undefined && typeof value.close !== 'function') {
-    throw new Error('runtimeLifecycle.close must be a function.')
-  }
-  return value as RuntimeLifecycle
 }
 
 function createFallbackHandler(

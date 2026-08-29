@@ -24,6 +24,7 @@ import {
   type FetchHandler,
   type RuntimeApplication,
 } from './core'
+import { prepareRuntimeLifecycle } from './lifecycle'
 import { log, printControlDetails } from './terminal'
 
 export interface StartControlledRuntimeOptions {
@@ -67,7 +68,8 @@ export async function startRuntime(options: StartControlledRuntimeOptions): Prom
       return
     }
 
-    await serve(options, state, controlEvents)
+    const started = await serve(options, state, controlEvents)
+    if (!started) state.close()
   } catch (error) {
     state?.close()
     log.error(error instanceof Error ? error.message : String(error))
@@ -79,11 +81,18 @@ async function serve(
   options: StartControlledRuntimeOptions,
   state: ControlState,
   controlEvents: ControlEventHub
-): Promise<void> {
+): Promise<boolean> {
   const gate = new ApplicationGate()
   const loadedApplication = await loadRuntimeApplication(options.application)
-  await loadedApplication.lifecycle?.migrate?.()
-  await loadedApplication.lifecycle?.verifyData?.()
+  const preparation = await prepareRuntimeLifecycle({
+    applicationName: options.config.name,
+    lifecycle: loadedApplication.lifecycle,
+    reason: 'serve',
+  })
+  if (preparation === 'cancelled') {
+    await loadedApplication.lifecycle?.close?.()
+    return false
+  }
 
   let publicUrl = ''
   let backup: BackupService | undefined
@@ -125,12 +134,12 @@ async function serve(
 
     const publicServer = await startPublicServer({
       config: options.config,
-      async fetch(request, bunServer) {
+      async fetch(request, { clientAddress }) {
         requestMetrics.recordRequest()
         try {
           return await handlePublicRequest(
             request,
-            bunServer,
+            clientAddress,
             applicationHandler,
             gate,
             options.control,
@@ -152,6 +161,7 @@ async function serve(
     backup?.startScheduler((error) => {
       log.error(`Scheduled backup failed: ${error instanceof Error ? error.message : String(error)}`)
     })
+    return true
   } catch (error) {
     backup?.stopScheduler()
     resources?.stop()
@@ -162,7 +172,7 @@ async function serve(
 
 async function handlePublicRequest(
   request: Request,
-  server: Bun.Server<undefined>,
+  clientAddress: string | undefined,
   applicationHandler: FetchHandler,
   gate: ApplicationGate,
   control: ResolvedControlPlaneConfig,
@@ -172,20 +182,19 @@ async function handlePublicRequest(
     return gate.run(() => applicationHandler(request))
   }
 
-  const address = normalizeClientAddress(server.requestIP(request)?.address)
-  if (!address) return new Response('Unable to determine client address.', { status: 403 })
-  const ruleEffect = state.getAddressRuleEffect(address)
+  if (!clientAddress) return new Response('Unable to determine client address.', { status: 403 })
+  const ruleEffect = state.getAddressRuleEffect(clientAddress)
   const allowed =
-    isLoopbackAddress(address) || isAddressAllowedByPolicy(control.access.mode, ruleEffect)
+    isLoopbackAddress(clientAddress) || isAddressAllowedByPolicy(control.access.mode, ruleEffect)
   if (allowed) {
     return gate.run(() => applicationHandler(request))
   }
 
   if (new URL(request.url).pathname === ACCESS_REQUEST_PATH) {
-    return handleAccessRequestSubmission(request, address, state)
+    return handleAccessRequestSubmission(request, clientAddress, state)
   }
 
-  return accessPageResponse(address)
+  return accessPageResponse(clientAddress)
 }
 
 async function runOfflineCommand(
@@ -244,8 +253,14 @@ async function runOfflineCommand(
   try {
     const loadedApplication = await loadRuntimeApplication(options.application)
     try {
-      await loadedApplication.lifecycle?.migrate?.()
-      await loadedApplication.lifecycle?.verifyData?.()
+      const preparation = await prepareRuntimeLifecycle({
+        applicationName: options.config.name,
+        lifecycle: loadedApplication.lifecycle,
+        reason: 'restore',
+      })
+      if (preparation === 'cancelled') {
+        throw new Error('Restore preparation was unexpectedly cancelled.')
+      }
     } catch (error) {
       validationError = error
     }
@@ -312,11 +327,6 @@ function printRuntimeHelp(): void {
   executable backup list             List available backups
   executable backup verify <id>      Verify an available backup
   executable backup restore <id>     Restore, migrate, and verify a backup`)
-}
-
-function normalizeClientAddress(address: string | undefined): string | undefined {
-  if (!address) return undefined
-  return address.startsWith('::ffff:') ? address.slice('::ffff:'.length) : address
 }
 
 function isLoopbackAddress(address: string): boolean {

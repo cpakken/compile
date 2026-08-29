@@ -6,6 +6,8 @@ const STARTUP_LABEL_WIDTH = 10
 
 export const log = {
   error: (message: string) => console.error(`${pc.red('[ERROR]')} ${message}`),
+  info: (message: string) => console.log(`${pc.blue('[INFO]')} ${message}`),
+  success: (message: string) => console.log(`${pc.green('[SUCCESS]')} ${message}`),
   warning: (message: string) => console.warn(`${pc.yellow('[WARNING]')} ${message}`),
 }
 
