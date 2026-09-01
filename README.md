@@ -22,6 +22,7 @@ export default defineConfig({
     kind: 'fetch',
     entry: 'dist/server/server.js',
     assets: 'dist/client',
+    workers: 'dist/server/bun-workers.json',
   },
   executable: {
     name: 'my-application',
@@ -50,6 +51,21 @@ export default defineConfig({
   },
 })
 ```
+
+Fetch builds may provide a versioned worker manifest generated beside the server output:
+
+```json
+{
+  "version": 1,
+  "workers": {
+    "pdf": "assets/pdf-worker-D8kx2.js"
+  }
+}
+```
+
+Worker paths are relative to the manifest. The compiler validates each file and passes it to Bun as
+an additional standalone executable entrypoint. The application build remains responsible for
+emitting the worker chunks and referencing their final URLs.
 
 Runtime data paths are resolved from the executable's working directory. Only declared resources are included; the compiler does not scan a parent data directory or infer application files.
 
@@ -84,6 +100,10 @@ bun run bun-single-compile --config ./deployment/compile.config.ts
 ```
 
 `HOST` and `PORT` override the configured runtime defaults. Standalone executables do not load `.env` or `bunfig.toml` unless enabled explicitly in the executable configuration.
+
+On Windows, a fatal runtime error in an interactive console waits for Enter before exiting so the
+error remains visible when the executable is launched directly. Non-interactive launches still exit
+immediately with status 1.
 
 Before a request reaches the application handler, the runtime replaces `X-Forwarded-For` with the
 client address reported by Bun's listening socket. A client-provided value is never preserved, and

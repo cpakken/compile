@@ -4,11 +4,45 @@ import { getLocalUrls, getNetworkUnavailableReason, getNetworkUrls } from './net
 
 const STARTUP_LABEL_WIDTH = 10
 
+interface FatalErrorTerminal {
+  platform: NodeJS.Platform
+  input: {
+    isTTY?: boolean
+    once(event: 'data', listener: () => void): unknown
+    pause(): unknown
+    resume(): unknown
+  }
+  output: {
+    isTTY?: boolean
+    write(message: string): unknown
+  }
+}
+
 export const log = {
   error: (message: string) => console.error(`${pc.red('[ERROR]')} ${message}`),
   info: (message: string) => console.log(`${pc.blue('[INFO]')} ${message}`),
   success: (message: string) => console.log(`${pc.green('[SUCCESS]')} ${message}`),
   warning: (message: string) => console.warn(`${pc.yellow('[WARNING]')} ${message}`),
+}
+
+/** Keeps an interactive Windows console visible long enough to read a fatal error. */
+export async function waitForFatalErrorAcknowledgement(
+  terminal: FatalErrorTerminal = {
+    platform: process.platform,
+    input: process.stdin,
+    output: process.stderr,
+  }
+): Promise<void> {
+  if (terminal.platform !== 'win32' || !terminal.input.isTTY || !terminal.output.isTTY) return
+
+  terminal.output.write('\nPress Enter to close...')
+  await new Promise<void>((resolve) => {
+    terminal.input.once('data', () => {
+      terminal.input.pause()
+      resolve()
+    })
+    terminal.input.resume()
+  })
 }
 
 export function printStartupDetails(name: string, port: number, host: string): void {

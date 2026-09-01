@@ -4,8 +4,9 @@ import type { CompileTarget, ResolvedCompileConfig } from '../config'
 import { toAssetRoute } from './asset-routes'
 import { buildControlUi } from './control-ui'
 import { discoverAssets } from './discover-assets'
-import { generateStagingFiles } from './staging'
+import { generateStagingFiles, generateWorkerStagingFiles } from './staging'
 import { getExecutableFileName, parseCompileTarget } from './targets'
+import { readWorkerManifest } from './worker-manifest'
 
 export interface CompileProjectOptions {
   config: ResolvedCompileConfig
@@ -36,6 +37,10 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
   assertUniqueOutputFiles(targets, outputFiles)
 
   await validateApplicationOutput(config)
+  const workers =
+    config.application.kind === 'fetch' && config.application.workers
+      ? await readWorkerManifest(config.application.workers)
+      : []
   const assets = config.application.assets
     ? await discoverAssets(config.application.assets)
     : []
@@ -69,6 +74,7 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
       assets,
       controlAssets
     )
+    const workerEntryFiles = await generateWorkerStagingFiles(stagingDirectory, workers)
     const results: CompileResult[] = []
 
     for (const [index, target] of targets.entries()) {
@@ -77,7 +83,7 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
       options.onProgress?.(`Compiling ${target} to ${outputFile}`)
 
       await Bun.build({
-        entrypoints: [entryFile],
+        entrypoints: [entryFile, ...workerEntryFiles],
         compile: {
           target,
           outfile: outputFile,

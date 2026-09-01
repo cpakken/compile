@@ -16,6 +16,7 @@ export interface FetchApplicationConfig {
   kind: 'fetch'
   entry: string
   assets?: string | AssetConfig
+  workers?: string
 }
 
 export interface SpaApplicationConfig {

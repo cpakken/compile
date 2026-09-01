@@ -23,6 +23,7 @@ export type ResolvedApplicationConfig =
       kind: 'fetch'
       entry: string
       assets?: ResolvedAssetConfig
+      workers?: string
     }
   | {
       kind: 'spa'
@@ -210,6 +211,13 @@ function resolveApplication(
         input.assets === undefined
           ? undefined
           : resolveAssets(input.assets, projectDirectory, 'application.assets'),
+      workers:
+        input.workers === undefined
+          ? undefined
+          : resolveProjectPath(
+              readNonEmptyString(input.workers, 'application.workers'),
+              projectDirectory
+            ),
     }
   }
 

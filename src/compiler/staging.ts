@@ -4,6 +4,7 @@ import path from 'node:path'
 import type { ResolvedCompileConfig } from '../config'
 import { toAssetRoute } from './asset-routes'
 import type { DiscoveredAsset } from './discover-assets'
+import type { WorkerEntrypoint } from './worker-manifest'
 
 export interface StagingFiles {
   entryFile: string
@@ -38,6 +39,40 @@ export async function generateStagingFiles(
   await writeFile(entryFile, renderEntryModule(stagingDirectory, config))
 
   return { entryFile, assetsFile, controlAssetsFile }
+}
+
+/**
+ * Gives compiled workers root-level entry names without moving their generated source.
+ * Bun rebases bundled modules to the executable root, so Vite's relative worker URLs
+ * resolve against these wrapper names inside a standalone executable.
+ */
+export async function generateWorkerStagingFiles(
+  stagingDirectory: string,
+  workers: readonly WorkerEntrypoint[]
+): Promise<string[]> {
+  const reservedFileNames = new Set([
+    'entry.gen.ts',
+    'embedded-assets.gen.ts',
+    'embedded-control-assets.gen.ts',
+  ])
+  const entryFiles: string[] = []
+
+  for (const worker of workers) {
+    const fileName = path.basename(worker.entry)
+    if (reservedFileNames.has(fileName)) {
+      throw new Error(`Worker entry file names must be unique: ${fileName}`)
+    }
+    reservedFileNames.add(fileName)
+
+    const entryFile = path.join(stagingDirectory, fileName)
+    await writeFile(
+      entryFile,
+      `${generatedHeader()}import ${quote(toImportSpecifier(stagingDirectory, worker.entry))}\n`
+    )
+    entryFiles.push(entryFile)
+  }
+
+  return entryFiles
 }
 
 function renderAssetsModule(

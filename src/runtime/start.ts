@@ -8,7 +8,7 @@ import {
 } from './core'
 import type { RuntimeLifecycle } from './contracts'
 import { prepareRuntimeLifecycle } from './lifecycle'
-import { log } from './terminal'
+import { log, waitForFatalErrorAcknowledgement } from './terminal'
 
 export interface StartRuntimeOptions {
   application: RuntimeApplication
@@ -54,6 +54,7 @@ export async function startRuntime(options: StartRuntimeOptions): Promise<void> 
     }
     log.error(`Application startup failed: ${formatError(error)}`)
     process.exitCode = 1
+    await waitForFatalErrorAcknowledgement()
   }
 }
 

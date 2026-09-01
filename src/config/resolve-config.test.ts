@@ -12,6 +12,7 @@ describe('resolveCompileConfig', () => {
           kind: 'fetch',
           entry: 'dist/server/server.js',
           assets: 'dist/client',
+          workers: 'dist/server/bun-workers.json',
         },
         executable: {
           name: 'example',
@@ -27,6 +28,7 @@ describe('resolveCompileConfig', () => {
     expect(config.application).toEqual({
       kind: 'fetch',
       entry: path.join(projectDirectory, 'dist/server/server.js'),
+      workers: path.join(projectDirectory, 'dist/server/bun-workers.json'),
       assets: {
         directory: path.join(projectDirectory, 'dist/client'),
         routePrefix: '/',

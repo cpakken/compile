@@ -25,7 +25,7 @@ import {
   type RuntimeApplication,
 } from './core'
 import { prepareRuntimeLifecycle } from './lifecycle'
-import { log, printControlDetails } from './terminal'
+import { log, printControlDetails, waitForFatalErrorAcknowledgement } from './terminal'
 
 export interface StartControlledRuntimeOptions {
   application: RuntimeApplication
@@ -74,6 +74,7 @@ export async function startRuntime(options: StartControlledRuntimeOptions): Prom
     state?.close()
     log.error(error instanceof Error ? error.message : String(error))
     process.exitCode = 1
+    await waitForFatalErrorAcknowledgement()
   }
 }
 
