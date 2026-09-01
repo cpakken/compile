@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { ResolvedCompileConfig } from '../config'
 import { toAssetRoute } from './asset-routes'
@@ -12,6 +12,10 @@ export interface StagingFiles {
   controlAssetsFile?: string
 }
 
+export interface GenerateStagingFilesOptions {
+  debug?: boolean
+}
+
 const RUNTIME_START_FILE = path.resolve(import.meta.dir, '../runtime/start.ts')
 const CONTROLLED_RUNTIME_START_FILE = path.resolve(
   import.meta.dir,
@@ -22,7 +26,8 @@ export async function generateStagingFiles(
   stagingDirectory: string,
   config: ResolvedCompileConfig,
   assets: readonly DiscoveredAsset[],
-  controlAssets: readonly DiscoveredAsset[] = []
+  controlAssets: readonly DiscoveredAsset[] = [],
+  options: GenerateStagingFilesOptions = {}
 ): Promise<StagingFiles> {
   await mkdir(stagingDirectory, { recursive: true })
 
@@ -36,15 +41,15 @@ export async function generateStagingFiles(
   if (controlAssetsFile) {
     await writeFile(controlAssetsFile, renderAssetsModule(stagingDirectory, controlAssets))
   }
-  await writeFile(entryFile, renderEntryModule(stagingDirectory, config))
+  await writeFile(entryFile, renderEntryModule(stagingDirectory, config, options.debug))
 
   return { entryFile, assetsFile, controlAssetsFile }
 }
 
 /**
- * Gives compiled workers root-level entry names without moving their generated source.
- * Bun rebases bundled modules to the executable root, so Vite's relative worker URLs
- * resolve against these wrapper names inside a standalone executable.
+ * Materializes each built worker at the root-level name used by its runtime specifier.
+ * Bun collapses import-only entry wrappers into their nested modules, which leaves no
+ * matching standalone-graph entry and makes the worker loader fall back to disk.
  */
 export async function generateWorkerStagingFiles(
   stagingDirectory: string,
@@ -65,10 +70,7 @@ export async function generateWorkerStagingFiles(
     reservedFileNames.add(fileName)
 
     const entryFile = path.join(stagingDirectory, fileName)
-    await writeFile(
-      entryFile,
-      `${generatedHeader()}import ${quote(toImportSpecifier(stagingDirectory, worker.entry))}\n`
-    )
+    await copyFile(worker.entry, entryFile)
     entryFiles.push(entryFile)
   }
 
@@ -103,7 +105,11 @@ function renderAssetsModule(
 `
 }
 
-function renderEntryModule(stagingDirectory: string, config: ResolvedCompileConfig): string {
+function renderEntryModule(
+  stagingDirectory: string,
+  config: ResolvedCompileConfig,
+  debug = false
+): string {
   const runtimeStartFile = config.control
     ? CONTROLLED_RUNTIME_START_FILE
     : RUNTIME_START_FILE
@@ -116,6 +122,22 @@ function renderEntryModule(stagingDirectory: string, config: ResolvedCompileConf
     ? `  controlAssets: embeddedControlAssets,\n  control: ${JSON.stringify(config.control)},\n`
     : ''
   const application = config.application
+  const debugPrelude = debug
+    ? `process.env.BUN_SINGLE_COMPILE_DEBUG = '1'
+console.error('[bun-single-compile debug]', JSON.stringify({
+  bunVersion: Bun.version,
+  bunRevision: Bun.revision,
+  platform: process.platform,
+  architecture: process.arch,
+  executable: process.execPath,
+  bunMain: Bun.main,
+  cwd: process.cwd(),
+  importMetaUrl: import.meta.url,
+  importMetaDir: import.meta.dir,
+}, null, 2))
+
+`
+    : ''
 
   if (application.kind === 'fetch') {
     const applicationImport = quote(toImportSpecifier(stagingDirectory, application.entry))
@@ -123,7 +145,7 @@ function renderEntryModule(stagingDirectory: string, config: ResolvedCompileConf
 import { embeddedAssets } from './embedded-assets.gen.ts'
 ${controlImport}
 
-await startRuntime({
+${debugPrelude}await startRuntime({
   application: { kind: 'fetch', load: () => import(${applicationImport}) },
   assets: embeddedAssets,
   config: ${runtimeConfig},
@@ -136,7 +158,7 @@ ${controlOptions}})
 import { embeddedAssets } from './embedded-assets.gen.ts'
 ${controlImport}
 
-await startRuntime({
+${debugPrelude}await startRuntime({
   application: { kind: 'spa', fallbackRoute: ${quote(fallbackRoute)} },
   assets: embeddedAssets,
   config: ${runtimeConfig},

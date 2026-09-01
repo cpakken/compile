@@ -28,10 +28,18 @@ export function parseCompileTarget(value: string): CompileTarget {
   )
 }
 
-export function getExecutableFileName(name: string, target: CompileTarget): string {
-  if (target.startsWith('bun-windows-') && !name.toLowerCase().endsWith('.exe')) {
-    return `${name}.exe`
+export function getExecutableFileName(
+  name: string,
+  target: CompileTarget,
+  debug = false
+): string {
+  const isWindows = target.startsWith('bun-windows-')
+  const executableName = isWindows && !name.toLowerCase().endsWith('.exe') ? `${name}.exe` : name
+  if (!debug) return executableName
+
+  if (isWindows && executableName.toLowerCase().endsWith('.exe')) {
+    return `${executableName.slice(0, -'.exe'.length)}.debug.exe`
   }
 
-  return name
+  return `${executableName}.debug`
 }

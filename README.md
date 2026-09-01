@@ -63,11 +63,18 @@ Fetch builds may provide a versioned worker manifest generated beside the server
 }
 ```
 
-Worker paths are relative to the manifest. The compiler validates each file and passes it to Bun as
-an additional standalone executable entrypoint. The application build remains responsible for
-emitting the worker chunks and referencing their final URLs.
+Worker paths are relative to the manifest and must identify standalone worker chunks emitted by the
+application build. The compiler validates each file, stages it at the root-level name referenced by
+the application, and passes it to Bun as an additional executable entrypoint. The application build
+remains responsible for emitting the worker chunks and referencing their final URLs.
 
 Runtime data paths are resolved from the executable's working directory. Only declared resources are included; the compiler does not scan a parent data directory or infer application files.
+
+For compiler or embedded-module resolution problems, pass `--debug`. The compiler creates a separate
+`.debug` executable, prints runtime information when it starts, prints the resolved application and
+worker entrypoints, retains its staging directory, and writes one `*.diagnostics.json` file per
+target with the Bun revision, worker hashes, and build metafile. These diagnostic files contain
+absolute local paths and are intended for local troubleshooting only.
 
 Set `control: false` (or omit `control`) to produce a control-free executable. That build does not include the control SPA, local control server, access policy, backup commands, control database, or resource monitoring code.
 

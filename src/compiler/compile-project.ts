@@ -1,4 +1,5 @@
-import { mkdtemp, mkdir, rm, stat } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { CompileTarget, ResolvedCompileConfig } from '../config'
 import { toAssetRoute } from './asset-routes'
@@ -10,6 +11,7 @@ import { readWorkerManifest } from './worker-manifest'
 
 export interface CompileProjectOptions {
   config: ResolvedCompileConfig
+  debug?: boolean
   targets?: readonly string[]
   onProgress?: (message: string) => void
 }
@@ -19,6 +21,7 @@ export interface CompileResult {
   outputFile: string
   size: number
   assetCount: number
+  diagnosticsFile?: string
 }
 
 export async function compileProject(options: CompileProjectOptions): Promise<CompileResult[]> {
@@ -31,7 +34,7 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
   const outputFiles = targets.map((target) =>
     path.join(
       config.executable.outputDirectory,
-      getExecutableFileName(config.executable.name, target)
+      getExecutableFileName(config.executable.name, target, options.debug)
     )
   )
   assertUniqueOutputFiles(targets, outputFiles)
@@ -58,11 +61,18 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
   }
 
   await mkdir(config.executable.outputDirectory, { recursive: true })
-  // Keep staging beside the target to avoid Windows drive boundaries. Generated imports also
-  // canonicalize symlinks so macOS's /var -> /private/var alias cannot change their meaning.
+  // Keep staging inside the project to avoid Windows drive boundaries. Debug staging lives beside
+  // the output so retained generated sources do not interfere with source-oriented project tools.
   const stagingDirectory = await mkdtemp(
-    path.join(config.projectDirectory, '.bun-single-compile-')
+    path.join(
+      options.debug ? config.executable.outputDirectory : config.projectDirectory,
+      options.debug ? '.bun-single-compile-debug-' : '.bun-single-compile-'
+    )
   )
+  if (options.debug) {
+    options.onProgress?.(`Bun ${Bun.version} (${Bun.revision}) on ${process.platform}-${process.arch}`)
+    options.onProgress?.(`Staging build inputs in ${stagingDirectory}`)
+  }
 
   try {
     const controlAssets = config.control
@@ -72,9 +82,37 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
       stagingDirectory,
       config,
       assets,
-      controlAssets
+      controlAssets,
+      { debug: options.debug }
     )
     const workerEntryFiles = await generateWorkerStagingFiles(stagingDirectory, workers)
+    const entrypoints = [entryFile, ...workerEntryFiles]
+    if (options.debug) {
+      options.onProgress?.(`Application entry: ${entryFile}`)
+      for (const [index, worker] of workers.entries()) {
+        const stagedEntry = workerEntryFiles[index]
+        if (stagedEntry) {
+          options.onProgress?.(`Worker ${worker.name}: ${worker.entry} -> ${stagedEntry}`)
+        }
+      }
+    }
+    const workerDiagnostics = options.debug
+      ? await Promise.all(
+          workers.map(async (worker, workerIndex) => {
+            const stagedEntry = workerEntryFiles[workerIndex]
+            if (!stagedEntry) throw new Error(`Missing staged entry for worker: ${worker.name}`)
+
+            const source = await readFile(stagedEntry)
+            return {
+              name: worker.name,
+              sourceFile: worker.entry,
+              stagedEntry,
+              size: source.byteLength,
+              sha256: createHash('sha256').update(source).digest('hex'),
+            }
+          })
+        )
+      : undefined
     const results: CompileResult[] = []
 
     for (const [index, target] of targets.entries()) {
@@ -82,8 +120,8 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
       if (!outputFile) throw new Error(`Missing output path for compile target: ${target}`)
       options.onProgress?.(`Compiling ${target} to ${outputFile}`)
 
-      await Bun.build({
-        entrypoints: [entryFile, ...workerEntryFiles],
+      const buildResult = await Bun.build({
+        entrypoints,
         compile: {
           target,
           outfile: outputFile,
@@ -91,20 +129,53 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
           autoloadBunfig: config.executable.autoloadBunfig,
         },
         minify: config.executable.minify,
+        metafile: options.debug,
       })
 
       const outputStat = await stat(outputFile)
+      const diagnosticsFile = options.debug
+        ? path.join(stagingDirectory, `${target}.diagnostics.json`)
+        : undefined
+      if (diagnosticsFile) {
+        await writeFile(
+          diagnosticsFile,
+          `${JSON.stringify(
+            {
+              version: 1,
+              compiler: {
+                bunVersion: Bun.version,
+                bunRevision: Bun.revision,
+                hostPlatform: process.platform,
+                hostArchitecture: process.arch,
+              },
+              target,
+              outputFile,
+              entrypoints,
+              workers: workerDiagnostics,
+              metafile: buildResult.metafile,
+            },
+            null,
+            2
+          )}\n`
+        )
+        options.onProgress?.(`Wrote build diagnostics to ${diagnosticsFile}`)
+      }
       results.push({
         target,
         outputFile,
         size: outputStat.size,
         assetCount: assets.length + controlAssets.length,
+        diagnosticsFile,
       })
     }
 
     return results
   } finally {
-    await rm(stagingDirectory, { recursive: true, force: true })
+    if (options.debug) {
+      options.onProgress?.(`Retained staging files in ${stagingDirectory}`)
+    } else {
+      await rm(stagingDirectory, { recursive: true, force: true })
+    }
   }
 }
 

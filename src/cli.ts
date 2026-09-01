@@ -8,6 +8,7 @@ import { loadCompileConfig } from './config'
 
 interface CliOptions {
   config: string
+  debug?: boolean
   target?: string[]
   verbose?: boolean
 }
@@ -18,6 +19,7 @@ const program = new Command()
   .version('0.1.0')
   .option('-c, --config <path>', 'configuration file', 'compile.config.ts')
   .option('-t, --target <target...>', 'compile target; overrides configured targets')
+  .option('--debug', 'create a separate diagnostic executable with runtime and build details')
   .option('--verbose', 'show individual compile destinations')
   .action(run)
 
@@ -28,8 +30,10 @@ async function run(options: CliOptions): Promise<void> {
     const config = await loadCompileConfig(options.config)
     const results = await compileProject({
       config,
+      debug: options.debug,
       targets: options.target,
-      onProgress: options.verbose ? (message) => console.log(pc.dim(message)) : undefined,
+      onProgress:
+        options.verbose || options.debug ? (message) => console.log(pc.dim(message)) : undefined,
     })
 
     for (const result of results) {
@@ -38,6 +42,9 @@ async function run(options: CliOptions): Promise<void> {
           `(${formatBytes(result.size)}, ${String(result.assetCount)} assets, ${result.target})`
         )}`
       )
+      if (result.diagnosticsFile) {
+        console.log(`${pc.cyan('Debug')} ${path.relative(process.cwd(), result.diagnosticsFile)}`)
+      }
     }
   } catch (error) {
     printError(error)
