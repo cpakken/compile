@@ -3,7 +3,6 @@ import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { CompileTarget, ResolvedCompileConfig } from '../config'
 import { toAssetRoute } from './asset-routes'
-import { buildControlUi } from './control-ui'
 import { discoverAssets } from './discover-assets'
 import { generateStagingFiles, generateWorkerStagingFiles } from './staging'
 import { getExecutableFileName, parseCompileTarget } from './targets'
@@ -75,14 +74,10 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
   }
 
   try {
-    const controlAssets = config.control
-      ? await buildControlUi(path.join(stagingDirectory, 'control-ui'))
-      : []
     const { entryFile } = await generateStagingFiles(
       stagingDirectory,
       config,
       assets,
-      controlAssets,
       { debug: options.debug }
     )
     const workerEntryFiles = await generateWorkerStagingFiles(stagingDirectory, workers)
@@ -164,7 +159,7 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
         target,
         outputFile,
         size: outputStat.size,
-        assetCount: assets.length + controlAssets.length,
+        assetCount: assets.length,
         diagnosticsFile,
       })
     }

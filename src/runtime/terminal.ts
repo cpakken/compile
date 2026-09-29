@@ -80,12 +80,6 @@ export function printStartupDetails(name: string, port: number, host: string): v
   console.log('')
 }
 
-export function printControlDetails(port: number, adminToken: string): void {
-  const url = `http://127.0.0.1:${String(port)}/#token=${adminToken}`
-  printStartupRow('Control', pc.cyan(url))
-  console.log('')
-}
-
 function printStartupRows(label: string, values: string[]): void {
   for (const [index, value] of values.entries()) {
     printStartupRow(index === 0 ? label : '', value)

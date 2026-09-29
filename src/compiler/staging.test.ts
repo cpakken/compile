@@ -16,14 +16,13 @@ afterEach(async () => {
 })
 
 describe('generateStagingFiles', () => {
-  test('generates a control-free executable entry when control is disabled', async () => {
+  test('generates an executable entry that starts the runtime', async () => {
     const stagingDirectory = await createTemporaryDirectory()
     const config = resolveCompileConfig(
       {
         application: { kind: 'spa', assets: 'dist' },
         executable: { name: 'example' },
         runtime: { name: 'Example' },
-        control: false,
       },
       stagingDirectory
     )
@@ -31,32 +30,8 @@ describe('generateStagingFiles', () => {
     const files = await generateStagingFiles(stagingDirectory, config, [])
     const entry = await readFile(files.entryFile, 'utf8')
 
-    expect(files.controlAssetsFile).toBeUndefined()
     expect(entry).toContain('/runtime/start.ts')
-    expect(entry).not.toContain('start-with-control')
-    expect(entry).not.toContain('embedded-control-assets')
-    expect(entry).not.toContain('controlAssets')
-  })
-
-  test('generates the controlled entry and control asset module when configured', async () => {
-    const stagingDirectory = await createTemporaryDirectory()
-    const config = resolveCompileConfig(
-      {
-        application: { kind: 'spa', assets: 'dist' },
-        executable: { name: 'example' },
-        runtime: { name: 'Example' },
-        control: {},
-      },
-      stagingDirectory
-    )
-
-    const files = await generateStagingFiles(stagingDirectory, config, [])
-    const entry = await readFile(files.entryFile, 'utf8')
-
-    expect(files.controlAssetsFile).toBeDefined()
-    expect(entry).toContain('/runtime/start-with-control.ts')
-    expect(entry).toContain('embedded-control-assets')
-    expect(entry).toContain('controlAssets: embeddedControlAssets')
+    expect(entry).toContain("from './embedded-assets.gen.ts'")
   })
 
   test('adds runtime diagnostics only to debug entries', async () => {
@@ -66,12 +41,11 @@ describe('generateStagingFiles', () => {
         application: { kind: 'spa', assets: 'dist' },
         executable: { name: 'example' },
         runtime: { name: 'Example' },
-        control: false,
       },
       stagingDirectory
     )
 
-    const files = await generateStagingFiles(stagingDirectory, config, [], [], { debug: true })
+    const files = await generateStagingFiles(stagingDirectory, config, [], { debug: true })
     const entry = await readFile(files.entryFile, 'utf8')
 
     expect(entry).toContain("process.env.BUN_SINGLE_COMPILE_DEBUG = '1'")

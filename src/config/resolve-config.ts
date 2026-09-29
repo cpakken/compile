@@ -1,14 +1,5 @@
 import path from 'node:path'
-import type {
-  AssetConfig,
-  AccessControlMode,
-  BackupConfig,
-  BunSingleCompileConfig,
-  CompileTarget,
-  ControlPlaneConfig,
-  DataResource,
-  PortRange,
-} from './types'
+import type { AssetConfig, BunSingleCompileConfig, CompileTarget, PortRange } from './types'
 
 export interface ResolvedAssetConfig {
   directory: string
@@ -47,43 +38,17 @@ export interface ResolvedRuntimeConfig {
   fallbackPorts?: PortRange
 }
 
-export interface ResolvedDataResource {
-  id: string
-  kind: DataResource['kind']
-  path: string
-}
-
-export interface ResolvedBackupConfig {
-  destination: string
-  resources: readonly ResolvedDataResource[]
-  intervalMinutes?: number
-  retain: number
-}
-
-export interface ResolvedControlPlaneConfig {
-  port: number
-  stateDirectory: string
-  access: {
-    mode: AccessControlMode
-  }
-  backup?: ResolvedBackupConfig
-}
-
 export interface ResolvedCompileConfig {
   projectDirectory: string
   application: ResolvedApplicationConfig
   executable: ResolvedExecutableConfig
   runtime: ResolvedRuntimeConfig
-  control?: ResolvedControlPlaneConfig
 }
 
 const DEFAULT_HOST = '127.0.0.1'
 const DEFAULT_PORT = 3000
 const DEFAULT_OUTPUT_DIRECTORY = 'dist/bin'
 const DEFAULT_SPA_FALLBACK = 'index.html'
-const DEFAULT_CONTROL_PORT = 3101
-const DEFAULT_CONTROL_STATE_DIRECTORY = '.bun-single-compile'
-const DEFAULT_BACKUP_RETENTION = 30
 
 export function resolveCompileConfig(
   input: unknown,
@@ -97,7 +62,6 @@ export function resolveCompileConfig(
     application: resolveApplication(config.application, absoluteProjectDirectory),
     executable: resolveExecutable(config.executable, absoluteProjectDirectory),
     runtime: resolveRuntime(config.runtime),
-    control: config.control ? resolveControl(config.control) : undefined,
   }
 }
 
@@ -116,83 +80,6 @@ function readConfig(input: unknown): BunSingleCompileConfig {
       config.runtime,
       'runtime'
     ) as unknown as BunSingleCompileConfig['runtime'],
-    control:
-      config.control === undefined || config.control === false
-        ? config.control
-        : (readRecord(config.control, 'control') as unknown as ControlPlaneConfig),
-  }
-}
-
-function resolveControl(input: ControlPlaneConfig): ResolvedControlPlaneConfig {
-  const access = input.access === undefined ? {} : readRecord(input.access, 'control.access')
-
-  return {
-    port: readPort(input.port ?? DEFAULT_CONTROL_PORT, 'control.port'),
-    stateDirectory: readNonEmptyString(
-      input.stateDirectory ?? DEFAULT_CONTROL_STATE_DIRECTORY,
-      'control.stateDirectory'
-    ),
-    access: {
-      mode: readAccessControlMode(access.mode ?? 'off'),
-    },
-    backup: input.backup ? resolveBackup(input.backup) : undefined,
-  }
-}
-
-function readAccessControlMode(value: unknown): AccessControlMode {
-  if (value === 'off' || value === 'allow-by-default' || value === 'deny-by-default') {
-    return value
-  }
-  throw new Error(
-    'control.access.mode must be "off", "allow-by-default", or "deny-by-default".'
-  )
-}
-
-function resolveBackup(input: BackupConfig): ResolvedBackupConfig {
-  if (!Array.isArray(input.resources) || input.resources.length === 0) {
-    throw new Error('control.backup.resources must contain at least one data resource.')
-  }
-
-  const resources = input.resources.map(resolveDataResource)
-  const resourceIds = new Set<string>()
-  for (const resource of resources) {
-    if (resourceIds.has(resource.id)) {
-      throw new Error(`control.backup.resources contains a duplicate id: ${resource.id}`)
-    }
-    resourceIds.add(resource.id)
-  }
-
-  return {
-    destination: readNonEmptyString(input.destination, 'control.backup.destination'),
-    resources,
-    intervalMinutes:
-      input.intervalMinutes === undefined
-        ? undefined
-        : readPositiveInteger(input.intervalMinutes, 'control.backup.intervalMinutes'),
-    retain: readPositiveInteger(
-      input.retain ?? DEFAULT_BACKUP_RETENTION,
-      'control.backup.retain'
-    ),
-  }
-}
-
-function resolveDataResource(input: DataResource, index: number): ResolvedDataResource {
-  const label = `control.backup.resources[${String(index)}]`
-  const resource = readRecord(input, label)
-  const kind = resource.kind
-  if (kind !== 'sqlite' && kind !== 'directory' && kind !== 'file') {
-    throw new Error(`${label}.kind must be "sqlite", "directory", or "file".`)
-  }
-
-  const id = readNonEmptyString(resource.id, `${label}.id`)
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) {
-    throw new Error(`${label}.id must use lowercase letters, numbers, and single hyphens.`)
-  }
-
-  return {
-    id,
-    kind,
-    path: readNonEmptyString(resource.path, `${label}.path`),
   }
 }
 
@@ -351,11 +238,6 @@ function readPort(value: unknown, label: string): number {
 function readBoolean(value: unknown, label: string): boolean {
   if (typeof value === 'boolean') return value
   throw new Error(`${label} must be a boolean.`)
-}
-
-function readPositiveInteger(value: unknown, label: string): number {
-  if (typeof value === 'number' && Number.isInteger(value) && value > 0) return value
-  throw new Error(`${label} must be a positive whole number.`)
 }
 
 function readNonEmptyString(value: unknown, label: string): string {

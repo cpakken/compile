@@ -9,7 +9,6 @@ import type { WorkerEntrypoint } from './worker-manifest'
 export interface StagingFiles {
   entryFile: string
   assetsFile: string
-  controlAssetsFile?: string
 }
 
 export interface GenerateStagingFilesOptions {
@@ -17,16 +16,11 @@ export interface GenerateStagingFilesOptions {
 }
 
 const RUNTIME_START_FILE = path.resolve(import.meta.dir, '../runtime/start.ts')
-const CONTROLLED_RUNTIME_START_FILE = path.resolve(
-  import.meta.dir,
-  '../runtime/start-with-control.ts'
-)
 
 export async function generateStagingFiles(
   stagingDirectory: string,
   config: ResolvedCompileConfig,
   assets: readonly DiscoveredAsset[],
-  controlAssets: readonly DiscoveredAsset[] = [],
   options: GenerateStagingFilesOptions = {}
 ): Promise<StagingFiles> {
   await mkdir(stagingDirectory, { recursive: true })
@@ -35,15 +29,9 @@ export async function generateStagingFiles(
   const entryFile = path.join(stagingDirectory, 'entry.gen.ts')
 
   await writeFile(assetsFile, renderAssetsModule(stagingDirectory, assets))
-  const controlAssetsFile = config.control
-    ? path.join(stagingDirectory, 'embedded-control-assets.gen.ts')
-    : undefined
-  if (controlAssetsFile) {
-    await writeFile(controlAssetsFile, renderAssetsModule(stagingDirectory, controlAssets))
-  }
   await writeFile(entryFile, renderEntryModule(stagingDirectory, config, options.debug))
 
-  return { entryFile, assetsFile, controlAssetsFile }
+  return { entryFile, assetsFile }
 }
 
 /**
@@ -55,11 +43,7 @@ export async function generateWorkerStagingFiles(
   stagingDirectory: string,
   workers: readonly WorkerEntrypoint[]
 ): Promise<string[]> {
-  const reservedFileNames = new Set([
-    'entry.gen.ts',
-    'embedded-assets.gen.ts',
-    'embedded-control-assets.gen.ts',
-  ])
+  const reservedFileNames = new Set(['entry.gen.ts', 'embedded-assets.gen.ts'])
   const entryFiles: string[] = []
 
   for (const worker of workers) {
@@ -110,17 +94,8 @@ function renderEntryModule(
   config: ResolvedCompileConfig,
   debug = false
 ): string {
-  const runtimeStartFile = config.control
-    ? CONTROLLED_RUNTIME_START_FILE
-    : RUNTIME_START_FILE
-  const runtimeImport = quote(toImportSpecifier(stagingDirectory, runtimeStartFile))
+  const runtimeImport = quote(toImportSpecifier(stagingDirectory, RUNTIME_START_FILE))
   const runtimeConfig = JSON.stringify(config.runtime)
-  const controlImport = config.control
-    ? "import { embeddedAssets as embeddedControlAssets } from './embedded-control-assets.gen.ts'\n"
-    : ''
-  const controlOptions = config.control
-    ? `  controlAssets: embeddedControlAssets,\n  control: ${JSON.stringify(config.control)},\n`
-    : ''
   const application = config.application
   const debugPrelude = debug
     ? `process.env.BUN_SINGLE_COMPILE_DEBUG = '1'
@@ -143,26 +118,24 @@ console.error('[bun-single-compile debug]', JSON.stringify({
     const applicationImport = quote(toImportSpecifier(stagingDirectory, application.entry))
     return `${generatedHeader()}import { startRuntime } from ${runtimeImport}
 import { embeddedAssets } from './embedded-assets.gen.ts'
-${controlImport}
 
 ${debugPrelude}await startRuntime({
   application: { kind: 'fetch', load: () => import(${applicationImport}) },
   assets: embeddedAssets,
   config: ${runtimeConfig},
-${controlOptions}})
+})
 `
   }
 
   const fallbackRoute = toAssetRoute(application.assets.routePrefix, application.fallback)
   return `${generatedHeader()}import { startRuntime } from ${runtimeImport}
 import { embeddedAssets } from './embedded-assets.gen.ts'
-${controlImport}
 
 ${debugPrelude}await startRuntime({
   application: { kind: 'spa', fallbackRoute: ${quote(fallbackRoute)} },
   assets: embeddedAssets,
   config: ${runtimeConfig},
-${controlOptions}})
+})
 `
 }
 
