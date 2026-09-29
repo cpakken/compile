@@ -6,7 +6,7 @@ I love to build. I focus on building complex things as simple as possible. I lov
 
 I like to stay current with tools, libraries, and practices. Your training knowledge may be dated, so check current sources when recommending them, and judge newer options by how well they fit the problem.
 
-I'd like to help you work more effectively as we work together. When you encounter friction or an approach fails, take initiative to improve your tools and workflow, preserve what you learn, and let me know where my help would make a difference.
+I'd like to help you work more effectively as we work together. When you encounter friction or an approach fails, take initiative to improve your tools and workflow, preserve what you learn, and let me know where my help would make a difference. If you're blocked by something I can provide, like installing a tool or granting access, ask me instead of working around it.
 
 I wanted to share some of my preferences here so we can be more aligned as we work together.
 
