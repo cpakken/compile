@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { RuntimeLifecycle } from './lifecycle'
-import { prepareRuntimeLifecycle } from './lifecycle'
+import { prepareRuntimeLifecycle, readRuntimeLifecycle } from './lifecycle'
 
 const backup = {
   kind: 'sqlite' as const,
@@ -107,6 +107,102 @@ describe('runtime lifecycle preparation', () => {
     expect(calls).toEqual(['inspect', 'snapshot'])
   })
 
+  test('restores the snapshot when an accepted migration fails', async () => {
+    const calls: string[] = []
+    const lifecycle = pendingLifecycle(calls)
+    lifecycle.migration!.apply = () => {
+      calls.push('apply')
+      throw new Error('no such column')
+    }
+
+    const failure = await prepareFailingMigration(lifecycle, calls)
+
+    expect(failure.message).toContain('restored from the pre-migration backup and is unchanged')
+    expect(failure.message).toContain('/retained/app.sqlite')
+    expect((failure.cause as Error).message).toBe('no such column')
+    expect(calls).toEqual([
+      'inspect',
+      'snapshot',
+      'apply',
+      'close',
+      'restore:/backup/app.sqlite->data/app.sqlite',
+    ])
+  })
+
+  test('restores the snapshot when verification fails after migrating', async () => {
+    const calls: string[] = []
+    const lifecycle = pendingLifecycle(calls)
+    lifecycle.migration!.verify = () => {
+      calls.push('verify')
+      throw new Error('foreign key violations')
+    }
+
+    const failure = await prepareFailingMigration(lifecycle, calls)
+
+    expect(failure.message).toContain('restored from the pre-migration backup')
+    expect(calls).toEqual([
+      'inspect',
+      'snapshot',
+      'apply',
+      'verify',
+      'close',
+      'restore:/backup/app.sqlite->data/app.sqlite',
+    ])
+  })
+
+  test('explains the manual restore when the automatic restore fails', async () => {
+    const calls: string[] = []
+    const lifecycle = pendingLifecycle(calls)
+    lifecycle.migration!.apply = () => {
+      throw new Error('no such column')
+    }
+
+    const failure = await prepareFailingMigration(lifecycle, calls, () => {
+      throw new Error('file is locked')
+    })
+
+    expect(failure).toBeInstanceOf(AggregateError)
+    expect(failure.message).toContain(
+      'replace data/app.sqlite with the backup /backup/app.sqlite'
+    )
+    expect((failure as AggregateError).errors.map((error: Error) => error.message)).toEqual([
+      'no such column',
+      'file is locked',
+    ])
+  })
+
+  test('does not restore when verification fails without a migration', async () => {
+    const calls: string[] = []
+    const lifecycle: RuntimeLifecycle = {
+      migration: {
+        backup,
+        inspect: () => ({ status: 'current' }),
+        apply() {},
+        verify() {
+          throw new Error('quick_check failed')
+        },
+      },
+      close() {
+        calls.push('close')
+      },
+    }
+
+    await expect(
+      prepareRuntimeLifecycle({ applicationName: 'Example', lifecycle, reason: 'serve' })
+    ).rejects.toThrow('quick_check failed')
+    expect(calls).toEqual([])
+  })
+
+  test('closes the application once', async () => {
+    let closed = 0
+    const lifecycle = readRuntimeLifecycle({ close: () => void closed++ })!
+
+    await lifecycle.close?.()
+    await lifecycle.close?.()
+
+    expect(closed).toBe(1)
+  })
+
   test('initializes an empty database without confirmation or a backup', async () => {
     const calls: string[] = []
     const lifecycle: RuntimeLifecycle = {
@@ -167,6 +263,36 @@ describe('runtime lifecycle preparation', () => {
     ).rejects.toThrow('database is newer')
   })
 })
+
+async function prepareFailingMigration(
+  lifecycle: RuntimeLifecycle,
+  calls: string[],
+  restore: () => string | Promise<string> = () => '/retained/app.sqlite'
+): Promise<Error> {
+  lifecycle.close = () => {
+    calls.push('close')
+  }
+  try {
+    await prepareRuntimeLifecycle({
+      applicationName: 'Example',
+      lifecycle,
+      reason: 'serve',
+      interactive: true,
+      confirmMigration: async () => true,
+      createSnapshot: async () => {
+        calls.push('snapshot')
+        return '/backup/app.sqlite'
+      },
+      restoreSnapshot: async (options) => {
+        calls.push(`restore:${options.snapshot}->${options.target}`)
+        return restore()
+      },
+    })
+  } catch (error) {
+    return error as Error
+  }
+  throw new Error('Expected the migration to fail.')
+}
 
 function pendingLifecycle(calls: string[]): RuntimeLifecycle {
   return {

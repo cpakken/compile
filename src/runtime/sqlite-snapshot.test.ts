@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { createVerifiedSqliteSnapshot } from './sqlite-snapshot'
+import { createVerifiedSqliteSnapshot, restoreSqliteSnapshot } from './sqlite-snapshot'
 
 const temporaryDirectories: string[] = []
 
@@ -32,7 +32,45 @@ describe('migration SQLite snapshots', () => {
     expect(readValue(snapshot)).toBe('before migration')
     expect(readValue(source)).toBe('after migration')
   })
+
+  test('restores a snapshot and keeps the failed database with its sidecars', async () => {
+    const { source, snapshot } = await migratedDatabase()
+    await writeFile(`${source}-wal`, 'stale write-ahead log')
+
+    const retained = await restoreSqliteSnapshot({ snapshot, target: source })
+
+    expect((await readdir(path.dirname(source))).sort()).toEqual(
+      ['app.sqlite', path.basename(retained), `${path.basename(retained)}-wal`].sort()
+    )
+    expect(readValue(source)).toBe('before migration')
+    expect(readValue(retained)).toBe('after migration')
+    expect(readValue(snapshot)).toBe('before migration')
+  })
+
+  test('leaves the database in place when the snapshot is unusable', async () => {
+    const { source, snapshot } = await migratedDatabase()
+    await writeFile(snapshot, 'not a database')
+
+    await expect(restoreSqliteSnapshot({ snapshot, target: source })).rejects.toThrow()
+
+    expect(readValue(source)).toBe('after migration')
+    expect(await readdir(path.dirname(source))).toEqual(['app.sqlite'])
+  })
 })
+
+async function migratedDatabase(): Promise<{ source: string; snapshot: string }> {
+  const root = await mkdtemp(path.join(tmpdir(), 'bun-single-compile-migration-'))
+  temporaryDirectories.push(root)
+  const source = path.join(root, 'data', 'app.sqlite')
+  await mkdir(path.dirname(source), { recursive: true })
+  writeValue(source, 'before migration')
+  const snapshot = await createVerifiedSqliteSnapshot({
+    source,
+    destination: path.join(root, 'migration-backups'),
+  })
+  writeValue(source, 'after migration')
+  return { source, snapshot }
+}
 
 function writeValue(databasePath: string, value: string): void {
   const database = new Database(databasePath, { create: true, strict: true })

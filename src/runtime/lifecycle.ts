@@ -5,7 +5,7 @@ import type {
   RuntimeMigration,
   RuntimeMigrationState,
 } from './contracts'
-import { createVerifiedSqliteSnapshot } from './sqlite-snapshot'
+import { createVerifiedSqliteSnapshot, restoreSqliteSnapshot } from './sqlite-snapshot'
 import { log } from './terminal'
 
 export type { RuntimeLifecycle } from './contracts'
@@ -19,6 +19,7 @@ interface PrepareRuntimeLifecycleOptions {
   interactive?: boolean
   confirmMigration?: (message: string) => Promise<boolean>
   createSnapshot?: typeof createVerifiedSqliteSnapshot
+  restoreSnapshot?: typeof restoreSqliteSnapshot
 }
 
 export async function prepareRuntimeLifecycle(
@@ -31,6 +32,7 @@ export async function prepareRuntimeLifecycle(
       throw new Error(`Database migration history is incompatible: ${state.reason}`)
     }
 
+    let backupPath: string | undefined
     if (state.status === 'pending' && options.reason === 'serve') {
       printPendingMigrations(options.applicationName, migration.backup.path, state.pending)
       const interactive =
@@ -60,22 +62,33 @@ export async function prepareRuntimeLifecycle(
       }
 
       const createSnapshot = options.createSnapshot ?? createVerifiedSqliteSnapshot
-      const backupPath = await createSnapshot({
+      backupPath = await createSnapshot({
         source: migration.backup.path,
         destination: migration.backup.destination,
       })
       log.success(`Created verified migration backup: ${backupPath}`)
     }
 
-    if (state.status === 'pending' || state.status === 'uninitialized') {
-      await migration.apply()
-      log.success(
-        state.status === 'uninitialized'
-          ? 'Initialized the application database.'
-          : `Applied ${String(state.pending.length)} database migration${state.pending.length === 1 ? '' : 's'}.`
-      )
+    try {
+      if (state.status === 'pending' || state.status === 'uninitialized') {
+        await migration.apply()
+        log.success(
+          state.status === 'uninitialized'
+            ? 'Initialized the application database.'
+            : `Applied ${String(state.pending.length)} database migration${state.pending.length === 1 ? '' : 's'}.`
+        )
+      }
+      await migration.verify?.()
+    } catch (error) {
+      if (!backupPath) throw error
+      throw await restoreAfterFailedMigration({
+        error,
+        close: () => options.lifecycle?.close?.(),
+        databasePath: migration.backup.path,
+        backupPath,
+        restoreSnapshot: options.restoreSnapshot ?? restoreSqliteSnapshot,
+      })
     }
-    await migration.verify?.()
   }
 
   const diagnostics = readDiagnostics(await options.lifecycle?.checkHealth?.())
@@ -99,6 +112,35 @@ export async function prepareRuntimeLifecycle(
   return 'ready'
 }
 
+/**
+ * Restores the pre-migration snapshot so a failed migration never leaves the application unable to
+ * start. The application is closed first because its database connection must not outlive the swap.
+ */
+async function restoreAfterFailedMigration(options: {
+  error: unknown
+  close: () => void | Promise<void>
+  databasePath: string
+  backupPath: string
+  restoreSnapshot: typeof restoreSqliteSnapshot
+}): Promise<Error> {
+  const { databasePath, backupPath } = options
+  try {
+    await options.close()
+    const retainedPath = await options.restoreSnapshot({ snapshot: backupPath, target: databasePath })
+    return new Error(
+      'Database migration failed. The database was restored from the pre-migration backup and is ' +
+        `unchanged; the failed database was kept at ${retainedPath}.`,
+      { cause: options.error }
+    )
+  } catch (restoreError) {
+    return new AggregateError(
+      [options.error, restoreError],
+      'Database migration failed and the database could not be restored automatically. Close the ' +
+        `application, then replace ${databasePath} with the backup ${backupPath}.`
+    )
+  }
+}
+
 export function readRuntimeLifecycle(value: unknown): RuntimeLifecycle | undefined {
   if (value === undefined) return undefined
   if (!isRecord(value)) throw new Error('runtimeLifecycle must be an object.')
@@ -111,7 +153,16 @@ export function readRuntimeLifecycle(value: unknown): RuntimeLifecycle | undefin
   if (value.close !== undefined && typeof value.close !== 'function') {
     throw new Error('runtimeLifecycle.close must be a function.')
   }
-  return value as unknown as RuntimeLifecycle
+  const lifecycle = value as unknown as RuntimeLifecycle
+  const close = lifecycle.close
+  if (!close) return lifecycle
+  // A failed migration closes the application before restoring its database; later cleanup is a no-op.
+  let closing: Promise<void> | undefined
+  return {
+    migration: lifecycle.migration,
+    checkHealth: lifecycle.checkHealth?.bind(lifecycle),
+    close: () => (closing ??= Promise.resolve().then(() => close.call(lifecycle))),
+  }
 }
 
 function readRuntimeMigration(value: unknown): asserts value is RuntimeMigration {

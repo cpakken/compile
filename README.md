@@ -175,6 +175,14 @@ SQLite database with `VACUUM INTO`, verifies the snapshot, and only then calls `
 `migration.verify`. Declining exits cleanly without changing the database. A non-interactive launch
 that requires confirmation exits with an actionable error.
 
+If `migration.apply` or `migration.verify` fails after that snapshot, the runtime calls `close`, moves
+the failed database and its `-wal`, `-shm`, and `-journal` sidecars aside as
+`<database>.failed-migration-<timestamp>`, restores the snapshot, and exits with the original error as
+the cause. The database is therefore never left half-migrated, whether or not the application's
+migrations are transactional. If the restore itself fails, the files are moved back and the error
+names the backup to restore manually. `close` runs at most once, so the runtime's own cleanup after a
+restore is a no-op.
+
 `checkHealth` runs before the listener opens and returns `warning` or `error` diagnostics. Warnings
 are printed without preventing startup; errors stop startup. Migration ownership stays with the
 target application, so Drizzle SQL or another migration representation can be embedded by that

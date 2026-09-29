@@ -8,7 +8,7 @@ import {
 } from './core'
 import type { RuntimeLifecycle } from './contracts'
 import { prepareRuntimeLifecycle } from './lifecycle'
-import { log, waitForFatalErrorAcknowledgement } from './terminal'
+import { formatError, log, waitForFatalErrorAcknowledgement } from './terminal'
 
 export interface StartRuntimeOptions {
   application: RuntimeApplication
@@ -50,16 +50,12 @@ export async function startRuntime(options: StartRuntimeOptions): Promise<void> 
     try {
       await lifecycle?.close?.()
     } catch (closeError) {
-      log.error(`Application cleanup failed: ${formatError(closeError)}`)
+      log.error(`Application cleanup failed: ${formatError(closeError, { stack: true })}`)
     }
-    log.error(`Application startup failed: ${formatError(error)}`)
+    log.error(`Application startup failed: ${formatError(error, { stack: true })}`)
     process.exitCode = 1
     await waitForFatalErrorAcknowledgement()
   }
-}
-
-function formatError(error: unknown): string {
-  return error instanceof Error ? (error.stack ?? error.message) : String(error)
 }
 
 function parseRuntimeCommand(args: readonly string[]): 'serve' | 'help' {

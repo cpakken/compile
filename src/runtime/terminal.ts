@@ -25,6 +25,20 @@ export const log = {
   warning: (message: string) => console.warn(`${pc.yellow('[WARNING]')} ${message}`),
 }
 
+/** Formats an error with the causes and grouped errors that explain it. */
+export function formatError(error: unknown, options: { stack?: boolean } = {}): string {
+  if (!(error instanceof Error)) return String(error)
+  const lines = [options.stack ? (error.stack ?? error.message) : error.message]
+  const causes = [
+    ...(error instanceof AggregateError ? (error.errors as unknown[]) : []),
+    ...(error.cause === undefined ? [] : [error.cause]),
+  ]
+  for (const cause of causes) {
+    lines.push(`Caused by: ${formatError(cause, options)}`.replaceAll('\n', '\n  '))
+  }
+  return lines.join('\n')
+}
+
 /** Keeps an interactive Windows console visible long enough to read a fatal error. */
 export async function waitForFatalErrorAcknowledgement(
   terminal: FatalErrorTerminal = {
