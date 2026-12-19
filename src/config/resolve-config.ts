@@ -1,5 +1,12 @@
 import path from 'node:path'
-import type { AssetConfig, BunSingleCompileConfig, CompileTarget, PortRange } from './types'
+import { getHostCompileTarget } from '../targets'
+import type {
+  AssetConfig,
+  BunSingleCompileConfig,
+  CompileTarget,
+  PortRange,
+  WindowsExecutableConfig,
+} from './types'
 
 export interface ResolvedAssetConfig {
   directory: string
@@ -26,6 +33,9 @@ export interface ResolvedExecutableConfig {
   name: string
   outputDirectory: string
   targets: readonly CompileTarget[]
+  aot: boolean
+  trim: boolean
+  windows?: WindowsExecutableConfig
   autoloadDotenv: boolean
   autoloadBunfig: boolean
   minify: boolean
@@ -150,7 +160,7 @@ function resolveExecutable(
     throw new Error('executable.name must be a file name without directory segments.')
   }
 
-  const targets = input.targets ?? [getCurrentCompileTarget()]
+  const targets = input.targets ?? [getHostCompileTarget()]
   if (!Array.isArray(targets)) {
     throw new Error('executable.targets must be an array of compile targets.')
   }
@@ -170,10 +180,39 @@ function resolveExecutable(
     targets: targets.map(
       (target) => readNonEmptyString(target, 'executable.targets') as CompileTarget
     ),
+    aot: readBoolean(input.aot ?? false, 'executable.aot'),
+    trim: readBoolean(input.trim ?? false, 'executable.trim'),
+    windows: resolveWindowsConfig(input.windows, projectDirectory),
     autoloadDotenv: readBoolean(input.autoloadDotenv ?? false, 'executable.autoloadDotenv'),
     autoloadBunfig: readBoolean(input.autoloadBunfig ?? false, 'executable.autoloadBunfig'),
     minify: readBoolean(input.minify ?? false, 'executable.minify'),
   }
+}
+
+function resolveWindowsConfig(
+  input: unknown,
+  projectDirectory: string
+): WindowsExecutableConfig | undefined {
+  if (input === undefined) return undefined
+  const record = readRecord(input, 'executable.windows')
+  const resolved: WindowsExecutableConfig = {}
+
+  if (record.hideConsole !== undefined) {
+    resolved.hideConsole = readBoolean(record.hideConsole, 'executable.windows.hideConsole')
+  }
+  if (record.icon !== undefined) {
+    resolved.icon = resolveProjectPath(
+      readNonEmptyString(record.icon, 'executable.windows.icon'),
+      projectDirectory
+    )
+  }
+  for (const field of ['title', 'publisher', 'version', 'description', 'copyright'] as const) {
+    if (record[field] !== undefined) {
+      resolved[field] = readNonEmptyString(record[field], `executable.windows.${field}`)
+    }
+  }
+
+  return Object.keys(resolved).length > 0 ? resolved : undefined
 }
 
 function resolveRuntime(input: BunSingleCompileConfig['runtime']): ResolvedRuntimeConfig {
@@ -251,22 +290,4 @@ function readRecord(value: unknown, label: string): Record<string, unknown> {
   }
 
   throw new Error(`${label} must be an object.`)
-}
-
-function getCurrentCompileTarget(): CompileTarget {
-  const architecture = process.arch
-  if (architecture !== 'arm64' && architecture !== 'x64') {
-    throw new Error(`The current CPU architecture is not supported by Bun compile: ${architecture}`)
-  }
-
-  switch (process.platform) {
-    case 'darwin':
-      return `bun-darwin-${architecture}`
-    case 'linux':
-      return `bun-linux-${architecture}`
-    case 'win32':
-      return `bun-windows-${architecture}`
-    default:
-      throw new Error(`The current operating system is not supported by Bun compile: ${process.platform}`)
-  }
 }

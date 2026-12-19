@@ -1,6 +1,6 @@
 const CLIENT_IP_HEADER = 'x-forwarded-for'
 
-/** Replaces spoofable forwarding data with the client address observed by Bun's listener. */
+// Replace spoofable forwarding headers with the direct peer address observed by Bun's listener.
 export function withClientAddress(request: Request, address: string | undefined): Request {
   const forwardedRequest = new Request(request)
 

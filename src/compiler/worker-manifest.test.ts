@@ -40,7 +40,7 @@ describe('readWorkerManifest', () => {
       JSON.stringify({ version: 1, workers: { pdf: '../pdf-worker.js' } })
     )
 
-    expect(readWorkerManifest(manifestFile)).rejects.toThrow(
+    await expect(readWorkerManifest(manifestFile)).rejects.toThrow(
       'must stay inside the manifest directory'
     )
   })
@@ -53,7 +53,7 @@ describe('readWorkerManifest', () => {
       JSON.stringify({ version: 1, workers: { pdf: 'assets/missing.js' } })
     )
 
-    expect(readWorkerManifest(manifestFile)).rejects.toThrow('Worker entry does not exist')
+    await expect(readWorkerManifest(manifestFile)).rejects.toThrow('Worker entry does not exist')
   })
 })
 

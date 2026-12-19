@@ -37,13 +37,58 @@ describe('resolveCompileConfig', () => {
         immutable: 'hashed',
       },
     })
-    expect(config.executable.outputDirectory).toBe(path.join(projectDirectory, 'dist/bin'))
+    expect(config.executable).toEqual({
+      name: 'example',
+      outputDirectory: path.join(projectDirectory, 'dist/bin'),
+      targets: ['bun-darwin-arm64'],
+      aot: false,
+      trim: false,
+      windows: undefined,
+      autoloadDotenv: false,
+      autoloadBunfig: false,
+      minify: false,
+    })
     expect(config.runtime).toEqual({
       name: 'Example',
       host: '127.0.0.1',
       port: 3000,
       fallbackPorts: undefined,
     })
+  })
+
+  test('resolves AOT, trim, and Windows executable metadata without enabling hideConsole', () => {
+    const config = resolveCompileConfig(
+      {
+        application: { kind: 'spa', assets: 'dist' },
+        executable: {
+          name: 'example',
+          aot: true,
+          trim: true,
+          windows: {
+            icon: 'assets/app.ico',
+            title: 'Example App',
+            publisher: 'Example Org',
+            version: '1.2.3.0',
+            description: 'Standalone executable',
+            copyright: 'Copyright 2026',
+          },
+        },
+        runtime: { name: 'Example' },
+      },
+      projectDirectory
+    )
+
+    expect(config.executable.aot).toBeTrue()
+    expect(config.executable.trim).toBeTrue()
+    expect(config.executable.windows).toEqual({
+      icon: path.join(projectDirectory, 'assets/app.ico'),
+      title: 'Example App',
+      publisher: 'Example Org',
+      version: '1.2.3.0',
+      description: 'Standalone executable',
+      copyright: 'Copyright 2026',
+    })
+    expect(config.executable.windows?.hideConsole).toBeUndefined()
   })
 
   test('normalizes an SPA fallback and route prefix', () => {
@@ -70,7 +115,7 @@ describe('resolveCompileConfig', () => {
     })
   })
 
-  test('rejects invalid ports and executable paths', () => {
+  test('rejects invalid ports, executable paths, and malformed options', () => {
     expect(() =>
       resolveCompileConfig(
         {
@@ -92,9 +137,7 @@ describe('resolveCompileConfig', () => {
         projectDirectory
       )
     ).toThrow('runtime.port must be a whole number')
-  })
 
-  test('rejects malformed target collections', () => {
     expect(() =>
       resolveCompileConfig(
         {
@@ -105,5 +148,16 @@ describe('resolveCompileConfig', () => {
         projectDirectory
       )
     ).toThrow('executable.targets must be an array')
+
+    expect(() =>
+      resolveCompileConfig(
+        {
+          application: { kind: 'spa', assets: 'dist' },
+          executable: { name: 'example', windows: { hideConsole: 'yes' } },
+          runtime: { name: 'Example' },
+        },
+        projectDirectory
+      )
+    ).toThrow('executable.windows.hideConsole must be a boolean')
   })
 })

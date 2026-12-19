@@ -25,7 +25,6 @@ export const log = {
   warning: (message: string) => console.warn(`${pc.yellow('[WARNING]')} ${message}`),
 }
 
-/** Formats an error with the causes and grouped errors that explain it. */
 export function formatError(error: unknown, options: { stack?: boolean } = {}): string {
   if (!(error instanceof Error)) return String(error)
   const lines = [options.stack ? (error.stack ?? error.message) : error.message]
@@ -39,7 +38,7 @@ export function formatError(error: unknown, options: { stack?: boolean } = {}): 
   return lines.join('\n')
 }
 
-/** Keeps an interactive Windows console visible long enough to read a fatal error. */
+// Keep an interactive Windows console open after a fatal startup error when launched directly.
 export async function waitForFatalErrorAcknowledgement(
   terminal: FatalErrorTerminal = {
     platform: process.platform,

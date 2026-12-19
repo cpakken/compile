@@ -1,4 +1,4 @@
-import type { CompileTarget } from '../config'
+import type { CompileTarget } from './config'
 
 export const supportedCompileTargets = [
   'bun-darwin-arm64',
@@ -25,6 +25,37 @@ export function parseCompileTarget(value: string): CompileTarget {
 
   throw new Error(
     `Unsupported compile target: ${value}. Supported targets: ${supportedCompileTargets.join(', ')}`
+  )
+}
+
+export function getHostCompileTarget(
+  platform: NodeJS.Platform = process.platform,
+  architecture: string = process.arch
+): CompileTarget {
+  if (architecture !== 'arm64' && architecture !== 'x64') {
+    throw new Error(`The current CPU architecture is not supported by Bun compile: ${architecture}`)
+  }
+
+  switch (platform) {
+    case 'darwin':
+      return `bun-darwin-${architecture}`
+    case 'linux':
+      return `bun-linux-${architecture}`
+    case 'win32':
+      return `bun-windows-${architecture}`
+    default:
+      throw new Error(`The current operating system is not supported by Bun compile: ${platform}`)
+  }
+}
+
+export function isHostCompileTarget(
+  target: CompileTarget,
+  hostTarget: CompileTarget = getHostCompileTarget()
+): boolean {
+  return (
+    target === hostTarget ||
+    target === `${hostTarget}-baseline` ||
+    target === `${hostTarget}-modern`
   )
 }
 

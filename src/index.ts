@@ -8,6 +8,7 @@ export type {
   PortRange,
   RuntimeConfig,
   SpaApplicationConfig,
+  WindowsExecutableConfig,
 } from './config'
 export type {
   RuntimeDiagnostic,

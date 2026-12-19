@@ -1,23 +1,7 @@
 import getPort, { portNumbers } from 'get-port'
+export { getHostCompileTarget } from '../../src/targets'
 
-export function getCurrentCompileTarget(): Bun.Build.CompileTarget {
-  if (process.arch !== 'arm64' && process.arch !== 'x64') {
-    throw new Error(`Unsupported integration test architecture: ${process.arch}`)
-  }
-
-  switch (process.platform) {
-    case 'darwin':
-      return `bun-darwin-${process.arch}`
-    case 'linux':
-      return `bun-linux-${process.arch}`
-    case 'win32':
-      return `bun-windows-${process.arch}`
-    default:
-      throw new Error(`Unsupported integration test platform: ${process.platform}`)
-  }
-}
-
-/** Bun 1.4 artifacts need their generated ad-hoc signature replaced before macOS will run them. */
+// Compiled macOS binaries need their ad-hoc signature refreshed before execution.
 export function signExecutableForCurrentPlatform(outputFile: string): void {
   if (process.platform !== 'darwin') return
   const result = Bun.spawnSync(['codesign', '--force', '--sign', '-', outputFile])
@@ -39,7 +23,7 @@ export async function getDistinctPorts(count: number): Promise<number[]> {
 
 export async function waitForServer(
   serverPort: number,
-  process: Bun.Subprocess<'ignore', 'ignore', 'pipe'>,
+  childProcess: Bun.Subprocess<'ignore', 'ignore', 'pipe'>,
   label: string
 ): Promise<void> {
   for (let attempt = 0; attempt < 50; attempt += 1) {
@@ -48,8 +32,8 @@ export async function waitForServer(
     }).catch(() => undefined)
 
     if (response?.ok) return
-    if (process.exitCode !== null) {
-      const errorOutput = await new Response(process.stderr).text()
+    if (childProcess.exitCode !== null) {
+      const errorOutput = await new Response(childProcess.stderr).text()
       throw new Error(`${label} exited during startup: ${errorOutput}`)
     }
 

@@ -8,6 +8,7 @@ export type {
   PortRange,
   RuntimeConfig,
   SpaApplicationConfig,
+  WindowsExecutableConfig,
 } from './types'
 export { loadCompileConfig } from './load-config'
 export type {

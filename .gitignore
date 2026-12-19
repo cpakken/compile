@@ -4,4 +4,4 @@ coverage
 .DS_Store
 .env*
 *.tsbuildinfo
-.bun-single-compile
+.bun-single-compile-*

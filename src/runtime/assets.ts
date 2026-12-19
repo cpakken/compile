@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+
 export interface EmbeddedAsset {
   route: string
   path: string
@@ -7,21 +10,24 @@ export interface EmbeddedAsset {
   immutable: boolean
 }
 
-export type AssetRouteHandler = (request: Request) => Response
+interface EmbeddedAssetManifestEntry extends Omit<EmbeddedAsset, 'path'> {
+  file: string
+}
 
 const ONE_HOUR_SECONDS = 60 * 60
 const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60
 
-export function createAssetRoutes(
-  assets: readonly EmbeddedAsset[]
-): Record<string, AssetRouteHandler> {
-  const routes: Record<string, AssetRouteHandler> = {}
+// Manifest keys are always forward-slash relative paths; splitting before path.join yields native
+// separators on both POSIX (/$bunfs/root) and Windows (B:\~BUN\root).
+export function loadEmbeddedAssets(directory: string): EmbeddedAsset[] {
+  const manifest = JSON.parse(
+    readFileSync(path.join(directory, 'manifest.json'), 'utf8')
+  ) as EmbeddedAssetManifestEntry[]
 
-  for (const asset of assets) {
-    routes[asset.route] = (request) => createAssetResponse(asset, request)
-  }
-
-  return routes
+  return manifest.map(({ file, ...asset }) => ({
+    ...asset,
+    path: path.join(directory, 'files', ...file.split('/')),
+  }))
 }
 
 export function createAssetResponse(asset: EmbeddedAsset, request: Request): Response {

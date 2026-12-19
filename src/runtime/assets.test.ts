@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { createAssetResponse, type EmbeddedAsset } from './assets'
+import { createAssetResponse, type EmbeddedAsset, loadEmbeddedAssets } from './assets'
 
 const temporaryDirectories: string[] = []
 
@@ -14,7 +14,34 @@ afterEach(async () => {
   )
 })
 
-describe('createAssetResponse', () => {
+describe('embedded assets', () => {
+  test('loads forward-slash manifest entries into native file paths', async () => {
+    const directory = await mkdtemp(path.join(tmpdir(), 'bun-single-compile-test-'))
+    temporaryDirectories.push(directory)
+    const nestedFile = path.join(directory, 'files', 'assets', 'app-1Zyn-wFv.js')
+    await mkdir(path.dirname(nestedFile), { recursive: true })
+    await writeFile(nestedFile, 'console.log("loaded")')
+    await writeFile(
+      path.join(directory, 'manifest.json'),
+      JSON.stringify([
+        {
+          route: '/assets/app-1Zyn-wFv.js',
+          file: 'assets/app-1Zyn-wFv.js',
+          contentType: 'text/javascript;charset=utf-8',
+          size: 21,
+          hash: 'deadbeef',
+          immutable: true,
+        },
+      ])
+    )
+
+    const [asset] = loadEmbeddedAssets(directory)
+    expect(asset?.path).toBe(nestedFile)
+    const response = createAssetResponse(asset!, new Request('http://localhost/assets/app-1Zyn-wFv.js'))
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('console.log("loaded")')
+  })
+
   test('serves GET and HEAD requests with cache headers', async () => {
     const asset = await createAsset('asset contents', true)
 

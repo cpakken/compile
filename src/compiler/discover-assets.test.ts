@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { discoverAssets } from './discover-assets'
@@ -20,7 +20,10 @@ describe('discoverAssets', () => {
     await mkdir(path.join(directory, 'assets'))
     await writeFile(path.join(directory, 'index.html'), '<h1>Example</h1>')
     await writeFile(path.join(directory, 'logo-on-light.svg'), '<svg/>')
+    await writeFile(path.join(directory, 'app-settings.js'), 'export {}')
     await writeFile(path.join(directory, 'assets', 'app-AbCd1234.js'), 'console.log("ok")')
+    await writeFile(path.join(directory, 'assets', 'route-1Zyn-wFv.js'), 'export const x = 1')
+    await writeFile(path.join(directory, 'assets', 'presentation-CH94lTy-.js'), 'export const y = 2')
     await writeFile(path.join(directory, 'assets', 'ignored.map'), '{}')
 
     const assets = await discoverAssets({
@@ -31,24 +34,27 @@ describe('discoverAssets', () => {
       immutable: 'hashed',
     })
 
-    expect(assets.map((asset) => asset.route)).toEqual([
-      '/app/assets/app-AbCd1234.js',
-      '/app/index.html',
-      '/app/logo-on-light.svg',
+    expect(assets.map((asset) => [asset.route, asset.immutable])).toEqual([
+      ['/app/app-settings.js', false],
+      ['/app/assets/app-AbCd1234.js', true],
+      ['/app/assets/presentation-CH94lTy-.js', true],
+      ['/app/assets/route-1Zyn-wFv.js', true],
+      ['/app/index.html', false],
+      ['/app/logo-on-light.svg', false],
     ])
-    expect(assets[0]).toMatchObject({
+    expect(assets[1]).toMatchObject({
       contentType: 'text/javascript;charset=utf-8',
       immutable: true,
     })
-    expect(assets[1]).toMatchObject({
+    expect(assets[4]).toMatchObject({
       contentType: 'text/html;charset=utf-8',
       immutable: false,
     })
-    expect(assets[2]).toMatchObject({
+    expect(assets[5]).toMatchObject({
       contentType: 'image/svg+xml',
       immutable: false,
     })
-    expect(assets[0]?.hash).toMatch(/^[a-f0-9]+$/)
+    expect(assets[1]?.hash).toMatch(/^[a-f0-9]+$/)
   })
 
   test('rejects a missing asset directory', async () => {

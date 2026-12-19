@@ -75,8 +75,8 @@ async function migratedDatabase(): Promise<{ source: string; snapshot: string }>
 function writeValue(databasePath: string, value: string): void {
   const database = new Database(databasePath, { create: true, strict: true })
   try {
-    database.exec('CREATE TABLE IF NOT EXISTS state (value TEXT NOT NULL)')
-    database.exec('DELETE FROM state')
+    database.run('CREATE TABLE IF NOT EXISTS state (value TEXT NOT NULL)')
+    database.run('DELETE FROM state')
     database.query('INSERT INTO state (value) VALUES (?)').run(value)
   } finally {
     database.close()

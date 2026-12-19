@@ -21,10 +21,23 @@ export interface SpaApplicationConfig {
   fallback?: string
 }
 
+export interface WindowsExecutableConfig {
+  hideConsole?: boolean
+  icon?: string
+  title?: string
+  publisher?: string
+  version?: string
+  description?: string
+  copyright?: string
+}
+
 export interface ExecutableConfig {
   name: string
   outputDirectory?: string
   targets?: readonly CompileTarget[]
+  aot?: boolean
+  trim?: boolean
+  windows?: WindowsExecutableConfig
   autoloadDotenv?: boolean
   autoloadBunfig?: boolean
   minify?: boolean

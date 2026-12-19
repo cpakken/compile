@@ -1,6 +1,6 @@
 {
   "name": "bun-single-compile",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "bin": {
@@ -13,26 +13,27 @@
     "src",
     "README.md"
   ],
+  "engines": {
+    "bun": ">=1.5.0"
+  },
   "scripts": {
     "test:ai": "AGENT=1 bun test --parallel=6",
     "test:integration": "bun test ./test/integration/spa.integration.ts && bun test ./test/integration/fetch-lifecycle.integration.ts",
-    "typecheck": "tsc --noEmit --pretty false",
-    "lint": "oxlint --format=agent --quiet",
-    "format": "oxfmt"
+    "typecheck": "bun check -i --pretty false",
+    "lint": "bun lint --format=agent --quiet",
+    "format": "bun fmt"
   },
   "dependencies": {
-    "@inquirer/prompts": "^8.6.0",
-    "commander": "^15.0.0",
+    "@inquirer/prompts": "^8.8.1",
+    "commander": "^15.1.0",
     "get-port": "^7.2.0",
     "picocolors": "^1.1.1",
     "qrcode-terminal": "^0.12.0"
   },
   "devDependencies": {
-    "@types/bun": "^1.3.14",
-    "@types/node": "^26.2.0",
+    "@types/bun": "^1.5.0",
+    "@types/node": "^26.6.11",
     "@types/qrcode-terminal": "^0.12.2",
-    "oxfmt": "^0.62.0",
-    "oxlint": "^1.77.0",
     "typescript": "^7.0.2"
   }
 }

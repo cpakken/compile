@@ -1,14 +1,13 @@
 import { realpathSync } from 'node:fs'
-import { copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { constants, copyFile, mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { ResolvedCompileConfig } from '../config'
-import { toAssetRoute } from './asset-routes'
-import type { DiscoveredAsset } from './discover-assets'
+import { type DiscoveredAsset, toAssetRoute } from './discover-assets'
 import type { WorkerEntrypoint } from './worker-manifest'
 
 export interface StagingFiles {
   entryFile: string
-  assetsFile: string
+  embeddedDirectory: string
 }
 
 export interface GenerateStagingFilesOptions {
@@ -25,25 +24,52 @@ export async function generateStagingFiles(
 ): Promise<StagingFiles> {
   await mkdir(stagingDirectory, { recursive: true })
 
-  const assetsFile = path.join(stagingDirectory, 'embedded-assets.gen.ts')
+  // Stage assets as a data directory beside the entry so JIT (flat root) and AOT (on-disk layout)
+  // both find them at path.join(import.meta.dir, 'embedded') without naming asset files in code.
+  const embeddedDirectory = path.join(stagingDirectory, 'embedded')
+  const filesDirectory = path.join(embeddedDirectory, 'files')
   const entryFile = path.join(stagingDirectory, 'entry.gen.ts')
 
-  await writeFile(assetsFile, renderAssetsModule(stagingDirectory, assets))
-  await writeFile(entryFile, renderEntryModule(stagingDirectory, config, options.debug))
+  const directories = new Set<string>([embeddedDirectory])
+  for (const asset of assets) {
+    directories.add(path.dirname(path.join(filesDirectory, ...asset.relativePath.split('/'))))
+  }
+  await Promise.all([...directories].map((directory) => mkdir(directory, { recursive: true })))
 
-  return { entryFile, assetsFile }
+  await Promise.all([
+    ...assets.map((asset) =>
+      copyFile(
+        asset.absolutePath,
+        path.join(filesDirectory, ...asset.relativePath.split('/')),
+        constants.COPYFILE_FICLONE
+      )
+    ),
+    writeFile(
+      path.join(embeddedDirectory, 'manifest.json'),
+      JSON.stringify(
+        assets.map(({ route, relativePath, contentType, size, hash, immutable }) => ({
+          route,
+          file: relativePath,
+          contentType,
+          size,
+          hash,
+          immutable,
+        }))
+      )
+    ),
+    writeFile(entryFile, renderEntryModule(stagingDirectory, config, options.debug)),
+  ])
+
+  return { entryFile, embeddedDirectory }
 }
 
-/**
- * Materializes each built worker at the root-level name used by its runtime specifier.
- * Bun collapses import-only entry wrappers into their nested modules, which leaves no
- * matching standalone-graph entry and makes the worker loader fall back to disk.
- */
+// Bun's JIT bundler collapses import-only entry wrappers into nested modules, so each worker
+// must be copied verbatim to its root-level filename to stay in the standalone module graph.
 export async function generateWorkerStagingFiles(
   stagingDirectory: string,
   workers: readonly WorkerEntrypoint[]
 ): Promise<string[]> {
-  const reservedFileNames = new Set(['entry.gen.ts', 'embedded-assets.gen.ts'])
+  const reservedFileNames = new Set(['entry.gen.ts', 'embedded'])
   const entryFiles: string[] = []
 
   for (const worker of workers) {
@@ -59,34 +85,6 @@ export async function generateWorkerStagingFiles(
   }
 
   return entryFiles
-}
-
-function renderAssetsModule(
-  stagingDirectory: string,
-  assets: readonly DiscoveredAsset[]
-): string {
-  const imports = assets
-    .map(
-      (asset, index) =>
-        `import asset${String(index)} from ${quote(toImportSpecifier(stagingDirectory, asset.absolutePath))} with { type: 'file' }`
-    )
-    .join('\n')
-
-  const entries = assets
-    .map(
-      (asset, index) => `  {
-    route: ${quote(asset.route)},
-    path: asset${String(index)} as unknown as string,
-    contentType: ${quote(asset.contentType)},
-    size: ${String(asset.size)},
-    hash: ${quote(asset.hash)},
-    immutable: ${String(asset.immutable)},
-  }`
-    )
-    .join(',\n')
-
-  return `${generatedHeader()}${imports ? `${imports}\n\n` : ''}export const embeddedAssets = [${entries ? `\n${entries},\n` : ''}] as const
-`
 }
 
 function renderEntryModule(
@@ -116,24 +114,24 @@ console.error('[bun-single-compile debug]', JSON.stringify({
 
   if (application.kind === 'fetch') {
     const applicationImport = quote(toImportSpecifier(stagingDirectory, application.entry))
-    return `${generatedHeader()}import { startRuntime } from ${runtimeImport}
-import { embeddedAssets } from './embedded-assets.gen.ts'
+    return `${generatedHeader()}import path from 'node:path'
+import { startRuntime } from ${runtimeImport}
 
 ${debugPrelude}await startRuntime({
   application: { kind: 'fetch', load: () => import(${applicationImport}) },
-  assets: embeddedAssets,
+  assetsDirectory: path.join(import.meta.dir, 'embedded'),
   config: ${runtimeConfig},
 })
 `
   }
 
   const fallbackRoute = toAssetRoute(application.assets.routePrefix, application.fallback)
-  return `${generatedHeader()}import { startRuntime } from ${runtimeImport}
-import { embeddedAssets } from './embedded-assets.gen.ts'
+  return `${generatedHeader()}import path from 'node:path'
+import { startRuntime } from ${runtimeImport}
 
 ${debugPrelude}await startRuntime({
   application: { kind: 'spa', fallbackRoute: ${quote(fallbackRoute)} },
-  assets: embeddedAssets,
+  assetsDirectory: path.join(import.meta.dir, 'embedded'),
   config: ${runtimeConfig},
 })
 `
@@ -143,20 +141,15 @@ function toImportSpecifier(fromDirectory: string, targetPath: string): string {
   const canonicalFromDirectory = realpathSync(fromDirectory)
   const canonicalTargetPath = realpathSync(targetPath)
   const relativePath = path.relative(canonicalFromDirectory, canonicalTargetPath)
-  if (path.isAbsolute(relativePath)) return toPosixPath(canonicalTargetPath)
+  if (path.isAbsolute(relativePath)) return canonicalTargetPath.replaceAll('\\', '/')
 
-  const specifier = toPosixPath(relativePath)
+  const specifier = relativePath.replaceAll('\\', '/')
   return specifier.startsWith('.') ? specifier : `./${specifier}`
-}
-
-function toPosixPath(value: string): string {
-  return value.split(path.sep).join(path.posix.sep)
 }
 
 function generatedHeader(): string {
   return `// Generated temporarily by bun-single-compile. Do not edit.
 // @ts-nocheck
-/* oxlint-disable */
 
 `
 }

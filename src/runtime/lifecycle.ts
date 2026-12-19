@@ -15,7 +15,6 @@ export type RuntimePreparationResult = 'ready' | 'cancelled'
 interface PrepareRuntimeLifecycleOptions {
   applicationName: string
   lifecycle?: RuntimeLifecycle
-  reason: 'serve' | 'restore'
   interactive?: boolean
   confirmMigration?: (message: string) => Promise<boolean>
   createSnapshot?: typeof createVerifiedSqliteSnapshot
@@ -33,7 +32,7 @@ export async function prepareRuntimeLifecycle(
     }
 
     let backupPath: string | undefined
-    if (state.status === 'pending' && options.reason === 'serve') {
+    if (state.status === 'pending') {
       printPendingMigrations(options.applicationName, migration.backup.path, state.pending)
       const interactive =
         options.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY)
@@ -112,10 +111,7 @@ export async function prepareRuntimeLifecycle(
   return 'ready'
 }
 
-/**
- * Restores the pre-migration snapshot so a failed migration never leaves the application unable to
- * start. The application is closed first because its database connection must not outlive the swap.
- */
+// Close the application before swapping the database so its connection cannot outlive the restore.
 async function restoreAfterFailedMigration(options: {
   error: unknown
   close: () => void | Promise<void>

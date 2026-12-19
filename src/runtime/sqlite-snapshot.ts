@@ -7,7 +7,6 @@ export interface SqliteSnapshotOptions {
   destination: string
 }
 
-/** Creates and verifies a committed SQLite snapshot before a runtime migration. */
 export async function createVerifiedSqliteSnapshot(
   options: SqliteSnapshotOptions
 ): Promise<string> {
@@ -52,11 +51,8 @@ export interface SqliteSnapshotRestoreOptions {
 
 const SQLITE_SIDECAR_SUFFIXES = ['-wal', '-shm', '-journal']
 
-/**
- * Replaces a database with a migration snapshot after a failed migration. The replaced database and
- * its sidecars are kept beside it; if the swap cannot finish, they are moved back so a missing
- * database is never reinitialized as an empty one. Returns the retained database path.
- */
+// Keep the failed database and its sidecars beside the target; if the swap fails mid-way,
+// move them back so startup never treats a missing file as an uninitialized database.
 export async function restoreSqliteSnapshot(options: SqliteSnapshotRestoreOptions): Promise<string> {
   const snapshot = path.resolve(process.cwd(), options.snapshot)
   const target = path.resolve(process.cwd(), options.target)

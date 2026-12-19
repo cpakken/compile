@@ -35,7 +35,6 @@ describe('runtime lifecycle preparation', () => {
       await prepareRuntimeLifecycle({
         applicationName: 'Example',
         lifecycle,
-        reason: 'serve',
       })
     ).toBe('ready')
     expect(calls).toEqual(['inspect', 'verify', 'health'])
@@ -49,7 +48,6 @@ describe('runtime lifecycle preparation', () => {
       await prepareRuntimeLifecycle({
         applicationName: 'Example',
         lifecycle,
-        reason: 'serve',
         interactive: true,
         confirmMigration: async () => {
           calls.push('confirm')
@@ -78,7 +76,6 @@ describe('runtime lifecycle preparation', () => {
       await prepareRuntimeLifecycle({
         applicationName: 'Example',
         lifecycle: pendingLifecycle(calls),
-        reason: 'serve',
         interactive: true,
         confirmMigration: async () => {
           calls.push('confirm')
@@ -95,7 +92,6 @@ describe('runtime lifecycle preparation', () => {
       prepareRuntimeLifecycle({
         applicationName: 'Example',
         lifecycle: pendingLifecycle(calls),
-        reason: 'serve',
         interactive: true,
         confirmMigration: async () => true,
         createSnapshot: async () => {
@@ -188,7 +184,7 @@ describe('runtime lifecycle preparation', () => {
     }
 
     await expect(
-      prepareRuntimeLifecycle({ applicationName: 'Example', lifecycle, reason: 'serve' })
+      prepareRuntimeLifecycle({ applicationName: 'Example', lifecycle })
     ).rejects.toThrow('quick_check failed')
     expect(calls).toEqual([])
   })
@@ -224,7 +220,6 @@ describe('runtime lifecycle preparation', () => {
       await prepareRuntimeLifecycle({
         applicationName: 'Example',
         lifecycle,
-        reason: 'serve',
         interactive: false,
       })
     ).toBe('ready')
@@ -237,7 +232,6 @@ describe('runtime lifecycle preparation', () => {
       prepareRuntimeLifecycle({
         applicationName: 'Example',
         lifecycle: pendingLifecycle(calls),
-        reason: 'serve',
         interactive: false,
       })
     ).rejects.toThrow('no interactive terminal')
@@ -258,7 +252,6 @@ describe('runtime lifecycle preparation', () => {
       prepareRuntimeLifecycle({
         applicationName: 'Example',
         lifecycle,
-        reason: 'serve',
       })
     ).rejects.toThrow('database is newer')
   })
@@ -276,7 +269,6 @@ async function prepareFailingMigration(
     await prepareRuntimeLifecycle({
       applicationName: 'Example',
       lifecycle,
-      reason: 'serve',
       interactive: true,
       confirmMigration: async () => true,
       createSnapshot: async () => {

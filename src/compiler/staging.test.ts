@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { resolveCompileConfig } from '../config'
@@ -16,22 +16,53 @@ afterEach(async () => {
 })
 
 describe('generateStagingFiles', () => {
-  test('generates an executable entry that starts the runtime', async () => {
+  test('stages embedded assets and manifest beside the generated entry', async () => {
+    const projectDirectory = await createTemporaryDirectory()
     const stagingDirectory = await createTemporaryDirectory()
+    const sourceAsset = path.join(projectDirectory, 'dist', 'assets', 'app-1Zyn-wFv.js')
+    await mkdir(path.dirname(sourceAsset), { recursive: true })
+    await writeFile(sourceAsset, 'console.log("hi")')
+
     const config = resolveCompileConfig(
       {
         application: { kind: 'spa', assets: 'dist' },
         executable: { name: 'example' },
         runtime: { name: 'Example' },
       },
-      stagingDirectory
+      projectDirectory
     )
 
-    const files = await generateStagingFiles(stagingDirectory, config, [])
+    const files = await generateStagingFiles(stagingDirectory, config, [
+      {
+        absolutePath: sourceAsset,
+        relativePath: 'assets/app-1Zyn-wFv.js',
+        route: '/assets/app-1Zyn-wFv.js',
+        contentType: 'text/javascript;charset=utf-8',
+        size: 17,
+        hash: 'abc123',
+        immutable: true,
+      },
+    ])
     const entry = await readFile(files.entryFile, 'utf8')
+    const manifest = JSON.parse(
+      await readFile(path.join(files.embeddedDirectory, 'manifest.json'), 'utf8')
+    ) as unknown
 
     expect(entry).toContain('/runtime/start.ts')
-    expect(entry).toContain("from './embedded-assets.gen.ts'")
+    expect(entry).toContain("assetsDirectory: path.join(import.meta.dir, 'embedded')")
+    expect(manifest).toEqual([
+      {
+        route: '/assets/app-1Zyn-wFv.js',
+        file: 'assets/app-1Zyn-wFv.js',
+        contentType: 'text/javascript;charset=utf-8',
+        size: 17,
+        hash: 'abc123',
+        immutable: true,
+      },
+    ])
+    expect(
+      await readFile(path.join(files.embeddedDirectory, 'files', 'assets', 'app-1Zyn-wFv.js'), 'utf8')
+    ).toBe('console.log("hi")')
   })
 
   test('adds runtime diagnostics only to debug entries', async () => {
