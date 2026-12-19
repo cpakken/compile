@@ -2,8 +2,8 @@ import { realpathSync } from 'node:fs'
 import { constants, copyFile, mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { ResolvedCompileConfig } from '../config'
-import { type DiscoveredAsset, toAssetRoute } from './discover-assets'
 import type { WorkerEntrypoint } from './worker-manifest'
+import { type DiscoveredAsset, toAssetRoute } from './discover-assets'
 
 export interface StagingFiles {
   entryFile: string
@@ -37,24 +37,11 @@ export async function generateStagingFiles(
   await Promise.all([...directories].map((directory) => mkdir(directory, { recursive: true })))
 
   await Promise.all([
-    ...assets.map((asset) =>
-      copyFile(
-        asset.absolutePath,
-        path.join(filesDirectory, ...asset.relativePath.split('/')),
-        constants.COPYFILE_FICLONE
-      )
-    ),
+    ...assets.map((asset) => copyFile(asset.absolutePath, path.join(filesDirectory, ...asset.relativePath.split('/')), constants.COPYFILE_FICLONE)),
     writeFile(
       path.join(embeddedDirectory, 'manifest.json'),
       JSON.stringify(
-        assets.map(({ route, relativePath, contentType, size, hash, immutable }) => ({
-          route,
-          file: relativePath,
-          contentType,
-          size,
-          hash,
-          immutable,
-        }))
+        assets.map(({ route, relativePath, contentType, size, hash, immutable }) => ({ route, file: relativePath, contentType, size, hash, immutable }))
       )
     ),
     writeFile(entryFile, renderEntryModule(stagingDirectory, config, options.debug)),
@@ -65,10 +52,7 @@ export async function generateStagingFiles(
 
 // Bun's JIT bundler collapses import-only entry wrappers into nested modules, so each worker
 // must be copied verbatim to its root-level filename to stay in the standalone module graph.
-export async function generateWorkerStagingFiles(
-  stagingDirectory: string,
-  workers: readonly WorkerEntrypoint[]
-): Promise<string[]> {
+export async function generateWorkerStagingFiles(stagingDirectory: string, workers: readonly WorkerEntrypoint[]): Promise<string[]> {
   const reservedFileNames = new Set(['entry.gen.ts', 'embedded'])
   const entryFiles: string[] = []
 
@@ -87,11 +71,7 @@ export async function generateWorkerStagingFiles(
   return entryFiles
 }
 
-function renderEntryModule(
-  stagingDirectory: string,
-  config: ResolvedCompileConfig,
-  debug = false
-): string {
+function renderEntryModule(stagingDirectory: string, config: ResolvedCompileConfig, debug = false): string {
   const runtimeImport = quote(toImportSpecifier(stagingDirectory, RUNTIME_START_FILE))
   const runtimeConfig = JSON.stringify(config.runtime)
   const application = config.application

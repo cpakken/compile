@@ -10,10 +10,4 @@ export type {
   SpaApplicationConfig,
   WindowsExecutableConfig,
 } from './config'
-export type {
-  RuntimeDiagnostic,
-  RuntimeLifecycle,
-  RuntimeMigration,
-  RuntimeMigrationBackup,
-  RuntimeMigrationState,
-} from './runtime/contracts'
+export type { RuntimeDiagnostic, RuntimeLifecycle, RuntimeMigration, RuntimeMigrationBackup, RuntimeMigrationState } from './runtime/contracts'

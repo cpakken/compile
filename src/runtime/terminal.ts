@@ -6,16 +6,8 @@ const STARTUP_LABEL_WIDTH = 10
 
 interface FatalErrorTerminal {
   platform: NodeJS.Platform
-  input: {
-    isTTY?: boolean
-    once(event: 'data', listener: () => void): unknown
-    pause(): unknown
-    resume(): unknown
-  }
-  output: {
-    isTTY?: boolean
-    write(message: string): unknown
-  }
+  input: { isTTY?: boolean; once(event: 'data', listener: () => void): unknown; pause(): unknown; resume(): unknown }
+  output: { isTTY?: boolean; write(message: string): unknown }
 }
 
 export const log = {
@@ -28,10 +20,7 @@ export const log = {
 export function formatError(error: unknown, options: { stack?: boolean } = {}): string {
   if (!(error instanceof Error)) return String(error)
   const lines = [options.stack ? (error.stack ?? error.message) : error.message]
-  const causes = [
-    ...(error instanceof AggregateError ? (error.errors as unknown[]) : []),
-    ...(error.cause === undefined ? [] : [error.cause]),
-  ]
+  const causes = [...(error instanceof AggregateError ? (error.errors as unknown[]) : []), ...(error.cause === undefined ? [] : [error.cause])]
   for (const cause of causes) {
     lines.push(`Caused by: ${formatError(cause, options)}`.replaceAll('\n', '\n  '))
   }
@@ -40,11 +29,7 @@ export function formatError(error: unknown, options: { stack?: boolean } = {}): 
 
 // Keep an interactive Windows console open after a fatal startup error when launched directly.
 export async function waitForFatalErrorAcknowledgement(
-  terminal: FatalErrorTerminal = {
-    platform: process.platform,
-    input: process.stdin,
-    output: process.stderr,
-  }
+  terminal: FatalErrorTerminal = { platform: process.platform, input: process.stdin, output: process.stderr }
 ): Promise<void> {
   if (terminal.platform !== 'win32' || !terminal.input.isTTY || !terminal.output.isTTY) return
 
@@ -69,12 +54,7 @@ export function printStartupDetails(name: string, port: number, host: string): v
     'Local',
     localUrls.map((url) => pc.cyan(url))
   )
-  printStartupRows(
-    'Network',
-    networkUrls.length > 0
-      ? networkUrls.map((url) => pc.cyan(url))
-      : [pc.dim(getNetworkUnavailableReason(host))]
-  )
+  printStartupRows('Network', networkUrls.length > 0 ? networkUrls.map((url) => pc.cyan(url)) : [pc.dim(getNetworkUnavailableReason(host))])
   printNetworkQrCode(networkUrls[0])
   console.log('')
 }

@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
+import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -8,11 +8,7 @@ import { createVerifiedSqliteSnapshot, restoreSqliteSnapshot } from './sqlite-sn
 const temporaryDirectories: string[] = []
 
 afterEach(async () => {
-  await Promise.all(
-    temporaryDirectories.splice(0).map((directory) =>
-      rm(directory, { recursive: true, force: true })
-    )
-  )
+  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
 })
 
 describe('migration SQLite snapshots', () => {
@@ -23,10 +19,7 @@ describe('migration SQLite snapshots', () => {
     await mkdir(path.dirname(source), { recursive: true })
     writeValue(source, 'before migration')
 
-    const snapshot = await createVerifiedSqliteSnapshot({
-      source,
-      destination: path.join(root, 'migration-backups'),
-    })
+    const snapshot = await createVerifiedSqliteSnapshot({ source, destination: path.join(root, 'migration-backups') })
     writeValue(source, 'after migration')
 
     expect(readValue(snapshot)).toBe('before migration')
@@ -39,9 +32,7 @@ describe('migration SQLite snapshots', () => {
 
     const retained = await restoreSqliteSnapshot({ snapshot, target: source })
 
-    expect((await readdir(path.dirname(source))).sort()).toEqual(
-      ['app.sqlite', path.basename(retained), `${path.basename(retained)}-wal`].sort()
-    )
+    expect((await readdir(path.dirname(source))).sort()).toEqual(['app.sqlite', path.basename(retained), `${path.basename(retained)}-wal`].sort())
     expect(readValue(source)).toBe('before migration')
     expect(readValue(retained)).toBe('after migration')
     expect(readValue(snapshot)).toBe('before migration')
@@ -64,10 +55,7 @@ async function migratedDatabase(): Promise<{ source: string; snapshot: string }>
   const source = path.join(root, 'data', 'app.sqlite')
   await mkdir(path.dirname(source), { recursive: true })
   writeValue(source, 'before migration')
-  const snapshot = await createVerifiedSqliteSnapshot({
-    source,
-    destination: path.join(root, 'migration-backups'),
-  })
+  const snapshot = await createVerifiedSqliteSnapshot({ source, destination: path.join(root, 'migration-backups') })
   writeValue(source, 'after migration')
   return { source, snapshot }
 }

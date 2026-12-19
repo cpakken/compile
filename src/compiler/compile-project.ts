@@ -2,12 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { CompileTarget, ResolvedCompileConfig, WindowsExecutableConfig } from '../config'
-import {
-  getExecutableFileName,
-  getHostCompileTarget,
-  isHostCompileTarget,
-  parseCompileTarget,
-} from '../targets'
+import { getExecutableFileName, getHostCompileTarget, isHostCompileTarget, parseCompileTarget } from '../targets'
 import { discoverAssets, toAssetRoute } from './discover-assets'
 import { generateStagingFiles, generateWorkerStagingFiles } from './staging'
 import { readWorkerManifest } from './worker-manifest'
@@ -41,41 +36,26 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
   const { config } = options
   const aot = options.aot ?? config.executable.aot
   const trim = options.trim ?? config.executable.trim
-  const targets = Array.from(
-    new Set((options.targets ?? config.executable.targets).map(parseCompileTarget))
-  )
+  const targets = Array.from(new Set((options.targets ?? config.executable.targets).map(parseCompileTarget)))
   if (targets.length === 0) throw new Error('At least one compile target is required.')
 
   if (aot) assertHostTargets(targets)
 
   const outputFiles = targets.map((target) =>
-    path.join(
-      config.executable.outputDirectory,
-      getExecutableFileName(config.executable.name, target, options.debug)
-    )
+    path.join(config.executable.outputDirectory, getExecutableFileName(config.executable.name, target, options.debug))
   )
   assertUniqueOutputFiles(targets, outputFiles)
 
   await validateInputs(config, targets)
   // AOT keeps on-disk layout and follows each worker's literal new Worker(new URL(...)) directly;
   // JIT flattens chunks to the root, so workers are staged beside the entry from bun-workers.json.
-  const workers =
-    !aot && config.application.kind === 'fetch' && config.application.workers
-      ? await readWorkerManifest(config.application.workers)
-      : []
-  const assets = config.application.assets
-    ? await discoverAssets(config.application.assets)
-    : []
+  const workers = !aot && config.application.kind === 'fetch' && config.application.workers ? await readWorkerManifest(config.application.workers) : []
+  const assets = config.application.assets ? await discoverAssets(config.application.assets) : []
 
   if (config.application.kind === 'spa') {
-    const fallbackRoute = toAssetRoute(
-      config.application.assets.routePrefix,
-      config.application.fallback
-    )
+    const fallbackRoute = toAssetRoute(config.application.assets.routePrefix, config.application.fallback)
     if (!assets.some((asset) => asset.route === fallbackRoute)) {
-      throw new Error(
-        `SPA fallback was not found in the embedded assets: ${config.application.fallback}`
-      )
+      throw new Error(`SPA fallback was not found in the embedded assets: ${config.application.fallback}`)
     }
   }
 
@@ -94,12 +74,7 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
   }
 
   try {
-    const { entryFile, embeddedDirectory } = await generateStagingFiles(
-      stagingDirectory,
-      config,
-      assets,
-      { debug: options.debug }
-    )
+    const { entryFile, embeddedDirectory } = await generateStagingFiles(stagingDirectory, config, assets, { debug: options.debug })
     const workerEntryFiles = aot ? [] : await generateWorkerStagingFiles(stagingDirectory, workers)
     const entrypoints = [entryFile, ...workerEntryFiles]
     if (options.debug) {
@@ -134,9 +109,7 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
     for (const [index, target] of targets.entries()) {
       const outputFile = outputFiles[index]
       if (!outputFile) throw new Error(`Missing output path for compile target: ${target}`)
-      options.onProgress?.(
-        `Compiling ${target} (${aot ? 'AOT' : 'JIT'}${trim ? '+trim' : ''}) to ${outputFile}`
-      )
+      options.onProgress?.(`Compiling ${target} (${aot ? 'AOT' : 'JIT'}${trim ? '+trim' : ''}) to ${outputFile}`)
 
       const compileOptions: Bun.CompileBuildOptions = {
         target,
@@ -152,26 +125,15 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
       if (target.startsWith('bun-windows-') && config.executable.windows) {
         compileOptions.windows = config.executable.windows
         if (process.platform !== 'win32' && hasWindowsPeMetadata(config.executable.windows)) {
-          const message =
-            'Windows PE metadata (icon, title, publisher, version, description, copyright) is only embedded when compiling on Windows.'
+          const message = 'Windows PE metadata (icon, title, publisher, version, description, copyright) is only embedded when compiling on Windows.'
           targetWarnings.push(message)
           options.onWarning?.(message)
         }
       }
 
-      const buildResult = await Bun.build({
-        entrypoints,
-        compile: compileOptions,
-        minify: config.executable.minify,
-        metafile: options.debug,
-      })
+      const buildResult = await Bun.build({ entrypoints, compile: compileOptions, minify: config.executable.minify, metafile: options.debug })
 
-      const { errors, warnings, fatalAotWarnings } = processBuildLogs(
-        buildResult.logs,
-        aot,
-        options.onProgress,
-        options.onWarning
-      )
+      const { errors, warnings, fatalAotWarnings } = processBuildLogs(buildResult.logs, aot, options.onProgress, options.onWarning)
       targetWarnings.push(...warnings)
 
       if (!buildResult.success) {
@@ -181,27 +143,18 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
       }
       if (fatalAotWarnings.length > 0) {
         await rm(outputFile, { force: true })
-        throw new Error(
-          `AOT build for ${target} failed due to unresolved worker/module warnings:\n${fatalAotWarnings.join('\n')}`
-        )
+        throw new Error(`AOT build for ${target} failed due to unresolved worker/module warnings:\n${fatalAotWarnings.join('\n')}`)
       }
 
       const outputStat = await stat(outputFile)
-      const diagnosticsFile = options.debug
-        ? path.join(stagingDirectory, `${target}.diagnostics.json`)
-        : undefined
+      const diagnosticsFile = options.debug ? path.join(stagingDirectory, `${target}.diagnostics.json`) : undefined
       if (diagnosticsFile) {
         await writeFile(
           diagnosticsFile,
           `${JSON.stringify(
             {
               version: 1,
-              compiler: {
-                bunVersion: Bun.version,
-                bunRevision: Bun.revision,
-                hostPlatform: process.platform,
-                hostArchitecture: process.arch,
-              },
+              compiler: { bunVersion: Bun.version, bunRevision: Bun.revision, hostPlatform: process.platform, hostArchitecture: process.arch },
               target,
               aot,
               trim,
@@ -209,11 +162,7 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
               entrypoints,
               embeddedDirectory,
               workers: workerDiagnostics,
-              logs: buildResult.logs.map((entry) => ({
-                level: String(entry.level),
-                message: entry.message,
-                position: entry.position,
-              })),
+              logs: buildResult.logs.map((entry) => ({ level: String(entry.level), message: entry.message, position: entry.position })),
               metafile: buildResult.metafile,
             },
             null,
@@ -222,16 +171,7 @@ export async function compileProject(options: CompileProjectOptions): Promise<Co
         )
         options.onProgress?.(`Wrote build diagnostics to ${diagnosticsFile}`)
       }
-      results.push({
-        target,
-        outputFile,
-        size: outputStat.size,
-        assetCount: assets.length,
-        aot,
-        trim,
-        warnings: targetWarnings,
-        diagnosticsFile,
-      })
+      results.push({ target, outputFile, size: outputStat.size, assetCount: assets.length, aot, trim, warnings: targetWarnings, diagnosticsFile })
     }
 
     return results
@@ -282,9 +222,7 @@ function processBuildLogs(
 }
 
 function formatBuildLog(entry: BuildMessage | ResolveMessage): string {
-  const location = entry.position
-    ? `${entry.position.file}:${String(entry.position.line)}:${String(entry.position.column)}`
-    : undefined
+  const location = entry.position ? `${entry.position.file}:${String(entry.position.line)}:${String(entry.position.column)}` : undefined
   return location ? `${entry.message} (${location})` : entry.message
 }
 
@@ -300,10 +238,7 @@ function assertHostTargets(targets: readonly CompileTarget[]): void {
   }
 }
 
-function assertUniqueOutputFiles(
-  targets: readonly CompileTarget[],
-  outputFiles: readonly string[]
-): void {
+function assertUniqueOutputFiles(targets: readonly CompileTarget[], outputFiles: readonly string[]): void {
   const targetByOutput = new Map<string, CompileTarget>()
 
   for (const [index, outputFile] of outputFiles.entries()) {
@@ -313,8 +248,7 @@ function assertUniqueOutputFiles(
     const conflictingTarget = targetByOutput.get(outputFile)
     if (conflictingTarget) {
       throw new Error(
-        `Compile targets ${conflictingTarget} and ${target} resolve to the same output file: ` +
-          `${outputFile}. Run them separately with --target.`
+        `Compile targets ${conflictingTarget} and ${target} resolve to the same output file: ` + `${outputFile}. Run them separately with --target.`
       )
     }
 
@@ -322,10 +256,7 @@ function assertUniqueOutputFiles(
   }
 }
 
-async function validateInputs(
-  config: ResolvedCompileConfig,
-  targets: readonly CompileTarget[]
-): Promise<void> {
+async function validateInputs(config: ResolvedCompileConfig, targets: readonly CompileTarget[]): Promise<void> {
   if (config.application.kind === 'fetch') {
     const entryStat = await stat(config.application.entry).catch(() => undefined)
     if (!entryStat?.isFile()) {
@@ -343,12 +274,5 @@ async function validateInputs(
 }
 
 function hasWindowsPeMetadata(windows: WindowsExecutableConfig): boolean {
-  return Boolean(
-    windows.icon ||
-      windows.title ||
-      windows.publisher ||
-      windows.version ||
-      windows.description ||
-      windows.copyright
-  )
+  return Boolean(windows.icon || windows.title || windows.publisher || windows.version || windows.description || windows.copyright)
 }

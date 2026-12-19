@@ -21,15 +21,9 @@ export async function getDistinctPorts(count: number): Promise<number[]> {
   return ports
 }
 
-export async function waitForServer(
-  serverPort: number,
-  childProcess: Bun.Subprocess<'ignore', 'ignore', 'pipe'>,
-  label: string
-): Promise<void> {
+export async function waitForServer(serverPort: number, childProcess: Bun.Subprocess<'ignore', 'ignore', 'pipe'>, label: string): Promise<void> {
   for (let attempt = 0; attempt < 50; attempt += 1) {
-    const response = await fetch(`http://127.0.0.1:${String(serverPort)}/`, {
-      signal: AbortSignal.timeout(100),
-    }).catch(() => undefined)
+    const response = await fetch(`http://127.0.0.1:${String(serverPort)}/`, { signal: AbortSignal.timeout(100) }).catch(() => undefined)
 
     if (response?.ok) return
     if (childProcess.exitCode !== null) {

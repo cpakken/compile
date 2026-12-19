@@ -7,11 +7,7 @@ import { discoverAssets } from './discover-assets'
 const temporaryDirectories: string[] = []
 
 afterEach(async () => {
-  await Promise.all(
-    temporaryDirectories.splice(0).map((directory) =>
-      rm(directory, { recursive: true, force: true })
-    )
-  )
+  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
 })
 
 describe('discoverAssets', () => {
@@ -26,13 +22,7 @@ describe('discoverAssets', () => {
     await writeFile(path.join(directory, 'assets', 'presentation-CH94lTy-.js'), 'export const y = 2')
     await writeFile(path.join(directory, 'assets', 'ignored.map'), '{}')
 
-    const assets = await discoverAssets({
-      directory,
-      routePrefix: '/app',
-      include: ['**/*'],
-      exclude: ['**/*.map'],
-      immutable: 'hashed',
-    })
+    const assets = await discoverAssets({ directory, routePrefix: '/app', include: ['**/*'], exclude: ['**/*.map'], immutable: 'hashed' })
 
     expect(assets.map((asset) => [asset.route, asset.immutable])).toEqual([
       ['/app/app-settings.js', false],
@@ -42,30 +32,15 @@ describe('discoverAssets', () => {
       ['/app/index.html', false],
       ['/app/logo-on-light.svg', false],
     ])
-    expect(assets[1]).toMatchObject({
-      contentType: 'text/javascript;charset=utf-8',
-      immutable: true,
-    })
-    expect(assets[4]).toMatchObject({
-      contentType: 'text/html;charset=utf-8',
-      immutable: false,
-    })
-    expect(assets[5]).toMatchObject({
-      contentType: 'image/svg+xml',
-      immutable: false,
-    })
+    expect(assets[1]).toMatchObject({ contentType: 'text/javascript;charset=utf-8', immutable: true })
+    expect(assets[4]).toMatchObject({ contentType: 'text/html;charset=utf-8', immutable: false })
+    expect(assets[5]).toMatchObject({ contentType: 'image/svg+xml', immutable: false })
     expect(assets[1]?.hash).toMatch(/^[a-f0-9]+$/)
   })
 
   test('rejects a missing asset directory', async () => {
     await expect(
-      discoverAssets({
-        directory: '/definitely/missing/bun-single-compile-assets',
-        routePrefix: '/',
-        include: ['**/*'],
-        exclude: [],
-        immutable: 'hashed',
-      })
+      discoverAssets({ directory: '/definitely/missing/bun-single-compile-assets', routePrefix: '/', include: ['**/*'], exclude: [], immutable: 'hashed' })
     ).rejects.toThrow('Asset directory does not exist')
   })
 })

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 
-import path from 'node:path'
 import { Command } from 'commander'
+import path from 'node:path'
 import pc from 'picocolors'
 import packageJson from '../package.json'
 import { compileProject } from './compiler'
@@ -41,8 +41,7 @@ async function run(options: CliOptions): Promise<void> {
       trim: options.trim,
       debug: options.debug,
       targets: options.target,
-      onProgress:
-        options.verbose || options.debug ? (message) => console.log(pc.dim(message)) : undefined,
+      onProgress: options.verbose || options.debug ? (message) => console.log(pc.dim(message)) : undefined,
       onWarning: (message) => console.warn(`${pc.yellow('[WARNING]')} ${message}`),
     })
 

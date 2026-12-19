@@ -1,6 +1,6 @@
 import type { ResolvedRuntimeConfig } from '../config'
-import { createAssetResponse, type EmbeddedAsset, loadEmbeddedAssets } from './assets'
 import type { RuntimeLifecycle } from './contracts'
+import { createAssetResponse, type EmbeddedAsset, loadEmbeddedAssets } from './assets'
 import { prepareRuntimeLifecycle, readRuntimeLifecycle } from './lifecycle'
 import { normalizeClientAddress, withClientAddress } from './request-metadata'
 import { parseHost, parsePort, resolveServerPort } from './startup-config'
@@ -8,15 +8,7 @@ import { formatError, log, printStartupDetails, waitForFatalErrorAcknowledgement
 
 export type FetchHandler = (request: Request) => Response | Promise<Response>
 
-export type RuntimeApplication =
-  | {
-      kind: 'fetch'
-      load: () => Promise<unknown>
-    }
-  | {
-      kind: 'spa'
-      fallbackRoute: string
-    }
+export type RuntimeApplication = { kind: 'fetch'; load: () => Promise<unknown> } | { kind: 'spa'; fallbackRoute: string }
 
 export interface StartRuntimeOptions {
   application: RuntimeApplication
@@ -35,20 +27,13 @@ export async function startRuntime(options: StartRuntimeOptions): Promise<void> 
 
     const loadedApplication = await loadRuntimeApplication(options.application)
     lifecycle = loadedApplication.lifecycle
-    const preparation = await prepareRuntimeLifecycle({
-      applicationName: options.config.name,
-      lifecycle,
-    })
+    const preparation = await prepareRuntimeLifecycle({ applicationName: options.config.name, lifecycle })
     if (preparation === 'cancelled') {
       await lifecycle?.close?.()
       return
     }
 
-    const applicationHandler = createApplicationHandler(
-      loadedApplication.handler,
-      options.application,
-      loadEmbeddedAssets(options.assetsDirectory)
-    )
+    const applicationHandler = createApplicationHandler(loadedApplication.handler, options.application, loadEmbeddedAssets(options.assetsDirectory))
 
     await startPublicServer(options.config, applicationHandler)
   } catch (error) {
@@ -63,10 +48,7 @@ export async function startRuntime(options: StartRuntimeOptions): Promise<void> 
   }
 }
 
-async function startPublicServer(
-  config: ResolvedRuntimeConfig,
-  handler: FetchHandler
-): Promise<Bun.Server<undefined>> {
+async function startPublicServer(config: ResolvedRuntimeConfig, handler: FetchHandler): Promise<Bun.Server<undefined>> {
   const requestedPort = parsePort(process.env.PORT, config.port)
   const hostname = parseHost(process.env.HOST, config.host)
   const port = await resolveServerPort(requestedPort, hostname, config.fallbackPorts)
@@ -85,34 +67,24 @@ async function startPublicServer(
 
   const actualPort = server.port ?? port
   if (actualPort !== requestedPort) {
-    log.warning(
-      `Port ${String(requestedPort)} is unavailable on ${hostname}; using ${String(actualPort)} instead`
-    )
+    log.warning(`Port ${String(requestedPort)} is unavailable on ${hostname}; using ${String(actualPort)} instead`)
   }
 
   printStartupDetails(config.name, actualPort, hostname)
   return server
 }
 
-async function loadRuntimeApplication(application: RuntimeApplication): Promise<{
-  handler?: unknown
-  lifecycle?: RuntimeLifecycle
-}> {
+async function loadRuntimeApplication(application: RuntimeApplication): Promise<{ handler?: unknown; lifecycle?: RuntimeLifecycle }> {
   if (application.kind === 'spa') return {}
   const loaded: unknown = await application.load()
   if (!isRecord(loaded) || !('default' in loaded)) {
     throw new Error('Fetch application entry must have a default export.')
   }
-  const lifecycle =
-    'runtimeLifecycle' in loaded ? readRuntimeLifecycle(loaded.runtimeLifecycle) : undefined
+  const lifecycle = 'runtimeLifecycle' in loaded ? readRuntimeLifecycle(loaded.runtimeLifecycle) : undefined
   return { handler: loaded.default, lifecycle }
 }
 
-function createApplicationHandler(
-  handler: unknown,
-  application: RuntimeApplication,
-  assets: readonly EmbeddedAsset[]
-): FetchHandler {
+function createApplicationHandler(handler: unknown, application: RuntimeApplication, assets: readonly EmbeddedAsset[]): FetchHandler {
   const assetByRoute = new Map(assets.map((asset) => [asset.route, asset]))
   const fallback = createFallbackHandler(handler, application, assets)
 
@@ -122,11 +94,7 @@ function createApplicationHandler(
   }
 }
 
-function createFallbackHandler(
-  handler: unknown,
-  application: RuntimeApplication,
-  assets: readonly EmbeddedAsset[]
-): FetchHandler {
+function createFallbackHandler(handler: unknown, application: RuntimeApplication, assets: readonly EmbeddedAsset[]): FetchHandler {
   if (application.kind === 'fetch') return normalizeFetchHandler(handler)
 
   const fallbackAsset = assets.find((asset) => asset.route === application.fallbackRoute)
@@ -142,9 +110,7 @@ function normalizeFetchHandler(value: unknown): FetchHandler {
     const fetch = value.fetch as FetchHandler
     return (request) => fetch.call(value, request)
   }
-  throw new Error(
-    'Fetch application entry must default-export a function or an object with fetch().'
-  )
+  throw new Error('Fetch application entry must default-export a function or an object with fetch().')
 }
 
 function parseRuntimeCommand(args: readonly string[]): 'serve' | 'help' {

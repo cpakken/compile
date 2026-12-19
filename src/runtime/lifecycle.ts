@@ -1,10 +1,5 @@
 import { confirm } from '@inquirer/prompts'
-import type {
-  RuntimeDiagnostic,
-  RuntimeLifecycle,
-  RuntimeMigration,
-  RuntimeMigrationState,
-} from './contracts'
+import type { RuntimeDiagnostic, RuntimeLifecycle, RuntimeMigration, RuntimeMigrationState } from './contracts'
 import { createVerifiedSqliteSnapshot, restoreSqliteSnapshot } from './sqlite-snapshot'
 import { log } from './terminal'
 
@@ -21,9 +16,7 @@ interface PrepareRuntimeLifecycleOptions {
   restoreSnapshot?: typeof restoreSqliteSnapshot
 }
 
-export async function prepareRuntimeLifecycle(
-  options: PrepareRuntimeLifecycleOptions
-): Promise<RuntimePreparationResult> {
+export async function prepareRuntimeLifecycle(options: PrepareRuntimeLifecycleOptions): Promise<RuntimePreparationResult> {
   const migration = options.lifecycle?.migration
   if (migration) {
     const state = readMigrationState(await migration.inspect())
@@ -34,17 +27,12 @@ export async function prepareRuntimeLifecycle(
     let backupPath: string | undefined
     if (state.status === 'pending') {
       printPendingMigrations(options.applicationName, migration.backup.path, state.pending)
-      const interactive =
-        options.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY)
+      const interactive = options.interactive ?? Boolean(process.stdin.isTTY && process.stdout.isTTY)
       if (!interactive) {
-        throw new Error(
-          'Database migration requires confirmation, but no interactive terminal is available.'
-        )
+        throw new Error('Database migration requires confirmation, but no interactive terminal is available.')
       }
 
-      const confirmMigration =
-        options.confirmMigration ??
-        ((message: string) => confirm({ message, default: false }))
+      const confirmMigration = options.confirmMigration ?? ((message: string) => confirm({ message, default: false }))
       let accepted: boolean
       try {
         accepted = await confirmMigration('Create a backup and migrate the database now?')
@@ -61,10 +49,7 @@ export async function prepareRuntimeLifecycle(
       }
 
       const createSnapshot = options.createSnapshot ?? createVerifiedSqliteSnapshot
-      backupPath = await createSnapshot({
-        source: migration.backup.path,
-        destination: migration.backup.destination,
-      })
+      backupPath = await createSnapshot({ source: migration.backup.path, destination: migration.backup.destination })
       log.success(`Created verified migration backup: ${backupPath}`)
     }
 
@@ -101,11 +86,7 @@ export async function prepareRuntimeLifecycle(
     }
   }
   if (errors.length > 0) {
-    throw new Error(
-      errors
-        .flatMap((diagnostic) => [diagnostic.message, ...(diagnostic.details ?? [])])
-        .join('\n')
-    )
+    throw new Error(errors.flatMap((diagnostic) => [diagnostic.message, ...(diagnostic.details ?? [])]).join('\n'))
   }
 
   return 'ready'
@@ -182,9 +163,7 @@ function readRuntimeMigration(value: unknown): asserts value is RuntimeMigration
     typeof backup.destination !== 'string' ||
     !backup.destination
   ) {
-    throw new Error(
-      'runtimeLifecycle.migration.backup must declare a SQLite path and destination.'
-    )
+    throw new Error('runtimeLifecycle.migration.backup must declare a SQLite path and destination.')
   }
 }
 
@@ -218,9 +197,7 @@ function readDiagnostics(value: unknown): readonly RuntimeDiagnostic[] {
       (diagnostic.level !== 'warning' && diagnostic.level !== 'error') ||
       typeof diagnostic.message !== 'string' ||
       !diagnostic.message ||
-      (diagnostic.details !== undefined &&
-        (!Array.isArray(diagnostic.details) ||
-          !diagnostic.details.every((detail) => typeof detail === 'string')))
+      (diagnostic.details !== undefined && (!Array.isArray(diagnostic.details) || !diagnostic.details.every((detail) => typeof detail === 'string')))
     ) {
       throw new Error('runtimeLifecycle.checkHealth returned an invalid diagnostic.')
     }
@@ -228,11 +205,7 @@ function readDiagnostics(value: unknown): readonly RuntimeDiagnostic[] {
   return value as RuntimeDiagnostic[]
 }
 
-function printPendingMigrations(
-  applicationName: string,
-  databasePath: string,
-  pending: readonly string[]
-): void {
+function printPendingMigrations(applicationName: string, databasePath: string, pending: readonly string[]): void {
   console.log('')
   console.log(`${applicationName} requires a database migration before it can start.`)
   console.log(`  Database: ${databasePath}`)

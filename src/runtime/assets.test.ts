@@ -7,11 +7,7 @@ import { createAssetResponse, type EmbeddedAsset, loadEmbeddedAssets } from './a
 const temporaryDirectories: string[] = []
 
 afterEach(async () => {
-  await Promise.all(
-    temporaryDirectories.splice(0).map((directory) =>
-      rm(directory, { recursive: true, force: true })
-    )
-  )
+  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
 })
 
 describe('embedded assets', () => {
@@ -51,10 +47,7 @@ describe('embedded assets', () => {
     expect(getResponse.headers.get('content-type')).toBe('text/plain;charset=utf-8')
     expect(getResponse.headers.get('cache-control')).toContain('immutable')
 
-    const headResponse = createAssetResponse(
-      asset,
-      new Request('http://localhost/app.js', { method: 'HEAD' })
-    )
+    const headResponse = createAssetResponse(asset, new Request('http://localhost/app.js', { method: 'HEAD' }))
     expect(await headResponse.text()).toBe('')
     expect(headResponse.headers.get('content-length')).toBe(String(asset.size))
   })
@@ -63,16 +56,10 @@ describe('embedded assets', () => {
     const asset = await createAsset('asset contents', false)
     const etag = `W/"${asset.hash}"`
 
-    const notModifiedResponse = createAssetResponse(
-      asset,
-      new Request('http://localhost/app.js', { headers: { 'If-None-Match': etag } })
-    )
+    const notModifiedResponse = createAssetResponse(asset, new Request('http://localhost/app.js', { headers: { 'If-None-Match': etag } }))
     expect(notModifiedResponse.status).toBe(304)
 
-    const postResponse = createAssetResponse(
-      asset,
-      new Request('http://localhost/app.js', { method: 'POST' })
-    )
+    const postResponse = createAssetResponse(asset, new Request('http://localhost/app.js', { method: 'POST' }))
     expect(postResponse.status).toBe(405)
     expect(postResponse.headers.get('allow')).toBe('GET, HEAD')
   })

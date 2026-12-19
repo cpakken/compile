@@ -23,15 +23,10 @@ const supportedTargetSet = new Set<string>(supportedCompileTargets)
 export function parseCompileTarget(value: string): CompileTarget {
   if (supportedTargetSet.has(value)) return value as CompileTarget
 
-  throw new Error(
-    `Unsupported compile target: ${value}. Supported targets: ${supportedCompileTargets.join(', ')}`
-  )
+  throw new Error(`Unsupported compile target: ${value}. Supported targets: ${supportedCompileTargets.join(', ')}`)
 }
 
-export function getHostCompileTarget(
-  platform: NodeJS.Platform = process.platform,
-  architecture: string = process.arch
-): CompileTarget {
+export function getHostCompileTarget(platform: NodeJS.Platform = process.platform, architecture: string = process.arch): CompileTarget {
   if (architecture !== 'arm64' && architecture !== 'x64') {
     throw new Error(`The current CPU architecture is not supported by Bun compile: ${architecture}`)
   }
@@ -48,22 +43,11 @@ export function getHostCompileTarget(
   }
 }
 
-export function isHostCompileTarget(
-  target: CompileTarget,
-  hostTarget: CompileTarget = getHostCompileTarget()
-): boolean {
-  return (
-    target === hostTarget ||
-    target === `${hostTarget}-baseline` ||
-    target === `${hostTarget}-modern`
-  )
+export function isHostCompileTarget(target: CompileTarget, hostTarget: CompileTarget = getHostCompileTarget()): boolean {
+  return target === hostTarget || target === `${hostTarget}-baseline` || target === `${hostTarget}-modern`
 }
 
-export function getExecutableFileName(
-  name: string,
-  target: CompileTarget,
-  debug = false
-): string {
+export function getExecutableFileName(name: string, target: CompileTarget, debug = false): string {
   const isWindows = target.startsWith('bun-windows-')
   const executableName = isWindows && !name.toLowerCase().endsWith('.exe') ? `${name}.exe` : name
   if (!debug) return executableName

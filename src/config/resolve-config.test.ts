@@ -8,19 +8,9 @@ describe('resolveCompileConfig', () => {
   test('resolves a fetch application relative to its config directory', () => {
     const config = resolveCompileConfig(
       {
-        application: {
-          kind: 'fetch',
-          entry: 'dist/server/server.js',
-          assets: 'dist/client',
-          workers: 'dist/server/bun-workers.json',
-        },
-        executable: {
-          name: 'example',
-          targets: ['bun-darwin-arm64'],
-        },
-        runtime: {
-          name: 'Example',
-        },
+        application: { kind: 'fetch', entry: 'dist/server/server.js', assets: 'dist/client', workers: 'dist/server/bun-workers.json' },
+        executable: { name: 'example', targets: ['bun-darwin-arm64'] },
+        runtime: { name: 'Example' },
       },
       projectDirectory
     )
@@ -29,13 +19,7 @@ describe('resolveCompileConfig', () => {
       kind: 'fetch',
       entry: path.join(projectDirectory, 'dist/server/server.js'),
       workers: path.join(projectDirectory, 'dist/server/bun-workers.json'),
-      assets: {
-        directory: path.join(projectDirectory, 'dist/client'),
-        routePrefix: '/',
-        include: ['**/*'],
-        exclude: [],
-        immutable: 'hashed',
-      },
+      assets: { directory: path.join(projectDirectory, 'dist/client'), routePrefix: '/', include: ['**/*'], exclude: [], immutable: 'hashed' },
     })
     expect(config.executable).toEqual({
       name: 'example',
@@ -48,12 +32,7 @@ describe('resolveCompileConfig', () => {
       autoloadBunfig: false,
       minify: false,
     })
-    expect(config.runtime).toEqual({
-      name: 'Example',
-      host: '127.0.0.1',
-      port: 3000,
-      fallbackPorts: undefined,
-    })
+    expect(config.runtime).toEqual({ name: 'Example', host: '127.0.0.1', port: 3000, fallbackPorts: undefined })
   })
 
   test('resolves AOT, trim, and Windows executable metadata without enabling hideConsole', () => {
@@ -94,68 +73,41 @@ describe('resolveCompileConfig', () => {
   test('normalizes an SPA fallback and route prefix', () => {
     const config = resolveCompileConfig(
       {
-        application: {
-          kind: 'spa',
-          assets: {
-            directory: 'dist',
-            routePrefix: '/app/',
-          },
-          fallback: '/index.html',
-        },
+        application: { kind: 'spa', assets: { directory: 'dist', routePrefix: '/app/' }, fallback: '/index.html' },
         executable: { name: 'example' },
         runtime: { name: 'Example' },
       },
       projectDirectory
     )
 
-    expect(config.application).toMatchObject({
-      kind: 'spa',
-      fallback: 'index.html',
-      assets: { routePrefix: '/app' },
-    })
+    expect(config.application).toMatchObject({ kind: 'spa', fallback: 'index.html', assets: { routePrefix: '/app' } })
   })
 
   test('rejects invalid ports, executable paths, and malformed options', () => {
     expect(() =>
       resolveCompileConfig(
-        {
-          application: { kind: 'spa', assets: 'dist' },
-          executable: { name: '../example' },
-          runtime: { name: 'Example', port: 0 },
-        },
+        { application: { kind: 'spa', assets: 'dist' }, executable: { name: '../example' }, runtime: { name: 'Example', port: 0 } },
         projectDirectory
       )
     ).toThrow('executable.name must be a file name')
 
     expect(() =>
       resolveCompileConfig(
-        {
-          application: { kind: 'spa', assets: 'dist' },
-          executable: { name: 'example' },
-          runtime: { name: 'Example', port: 0 },
-        },
+        { application: { kind: 'spa', assets: 'dist' }, executable: { name: 'example' }, runtime: { name: 'Example', port: 0 } },
         projectDirectory
       )
     ).toThrow('runtime.port must be a whole number')
 
     expect(() =>
       resolveCompileConfig(
-        {
-          application: { kind: 'spa', assets: 'dist' },
-          executable: { name: 'example', targets: 'bun-darwin-arm64' },
-          runtime: { name: 'Example' },
-        },
+        { application: { kind: 'spa', assets: 'dist' }, executable: { name: 'example', targets: 'bun-darwin-arm64' }, runtime: { name: 'Example' } },
         projectDirectory
       )
     ).toThrow('executable.targets must be an array')
 
     expect(() =>
       resolveCompileConfig(
-        {
-          application: { kind: 'spa', assets: 'dist' },
-          executable: { name: 'example', windows: { hideConsole: 'yes' } },
-          runtime: { name: 'Example' },
-        },
+        { application: { kind: 'spa', assets: 'dist' }, executable: { name: 'example', windows: { hideConsole: 'yes' } }, runtime: { name: 'Example' } },
         projectDirectory
       )
     ).toThrow('executable.windows.hideConsole must be a boolean')

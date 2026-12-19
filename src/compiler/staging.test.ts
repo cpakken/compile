@@ -8,11 +8,7 @@ import { generateStagingFiles, generateWorkerStagingFiles } from './staging'
 const temporaryDirectories: string[] = []
 
 afterEach(async () => {
-  await Promise.all(
-    temporaryDirectories.splice(0).map((directory) =>
-      rm(directory, { recursive: true, force: true })
-    )
-  )
+  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
 })
 
 describe('generateStagingFiles', () => {
@@ -24,11 +20,7 @@ describe('generateStagingFiles', () => {
     await writeFile(sourceAsset, 'console.log("hi")')
 
     const config = resolveCompileConfig(
-      {
-        application: { kind: 'spa', assets: 'dist' },
-        executable: { name: 'example' },
-        runtime: { name: 'Example' },
-      },
+      { application: { kind: 'spa', assets: 'dist' }, executable: { name: 'example' }, runtime: { name: 'Example' } },
       projectDirectory
     )
 
@@ -44,9 +36,7 @@ describe('generateStagingFiles', () => {
       },
     ])
     const entry = await readFile(files.entryFile, 'utf8')
-    const manifest = JSON.parse(
-      await readFile(path.join(files.embeddedDirectory, 'manifest.json'), 'utf8')
-    ) as unknown
+    const manifest = JSON.parse(await readFile(path.join(files.embeddedDirectory, 'manifest.json'), 'utf8')) as unknown
 
     expect(entry).toContain('/runtime/start.ts')
     expect(entry).toContain("assetsDirectory: path.join(import.meta.dir, 'embedded')")
@@ -60,19 +50,13 @@ describe('generateStagingFiles', () => {
         immutable: true,
       },
     ])
-    expect(
-      await readFile(path.join(files.embeddedDirectory, 'files', 'assets', 'app-1Zyn-wFv.js'), 'utf8')
-    ).toBe('console.log("hi")')
+    expect(await readFile(path.join(files.embeddedDirectory, 'files', 'assets', 'app-1Zyn-wFv.js'), 'utf8')).toBe('console.log("hi")')
   })
 
   test('adds runtime diagnostics only to debug entries', async () => {
     const stagingDirectory = await createTemporaryDirectory()
     const config = resolveCompileConfig(
-      {
-        application: { kind: 'spa', assets: 'dist' },
-        executable: { name: 'example' },
-        runtime: { name: 'Example' },
-      },
+      { application: { kind: 'spa', assets: 'dist' }, executable: { name: 'example' }, runtime: { name: 'Example' } },
       stagingDirectory
     )
 
@@ -93,9 +77,7 @@ describe('generateWorkerStagingFiles', () => {
     const workerSource = `self.onmessage = (event) => postMessage(event.data)\n`
     await writeFile(workerFile, workerSource)
 
-    const entryFiles = await generateWorkerStagingFiles(stagingDirectory, [
-      { name: 'pdf', entry: workerFile },
-    ])
+    const entryFiles = await generateWorkerStagingFiles(stagingDirectory, [{ name: 'pdf', entry: workerFile }])
 
     expect(entryFiles).toEqual([path.join(stagingDirectory, 'pdf.worker-D8kx2.js')])
     expect(await readFile(entryFiles[0]!, 'utf8')).toBe(workerSource)
@@ -108,10 +90,7 @@ describe('generateWorkerStagingFiles', () => {
     const fileName = 'shared.worker.js'
     const firstWorker = path.join(firstSourceDirectory, fileName)
     const secondWorker = path.join(secondSourceDirectory, fileName)
-    await Promise.all([
-      writeFile(firstWorker, 'postMessage("first")\n'),
-      writeFile(secondWorker, 'postMessage("second")\n'),
-    ])
+    await Promise.all([writeFile(firstWorker, 'postMessage("first")\n'), writeFile(secondWorker, 'postMessage("second")\n')])
 
     await expect(
       generateWorkerStagingFiles(stagingDirectory, [

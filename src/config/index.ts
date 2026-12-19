@@ -11,11 +11,5 @@ export type {
   WindowsExecutableConfig,
 } from './types'
 export { loadCompileConfig } from './load-config'
-export type {
-  ResolvedApplicationConfig,
-  ResolvedAssetConfig,
-  ResolvedCompileConfig,
-  ResolvedExecutableConfig,
-  ResolvedRuntimeConfig,
-} from './resolve-config'
+export type { ResolvedApplicationConfig, ResolvedAssetConfig, ResolvedCompileConfig, ResolvedExecutableConfig, ResolvedRuntimeConfig } from './resolve-config'
 export { resolveCompileConfig } from './resolve-config'

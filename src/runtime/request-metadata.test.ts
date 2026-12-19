@@ -5,11 +5,7 @@ describe('withClientAddress', () => {
   test('overwrites spoofable forwarding data while preserving the request', async () => {
     const request = new Request('http://localhost/submit', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'text/plain',
-        'X-Forwarded-For': '203.0.113.10',
-        'X-Request-ID': 'request-id',
-      },
+      headers: { 'Content-Type': 'text/plain', 'X-Forwarded-For': '203.0.113.10', 'X-Request-ID': 'request-id' },
       body: 'request body',
     })
 
@@ -23,9 +19,7 @@ describe('withClientAddress', () => {
   })
 
   test('removes untrusted forwarding data when the socket address is unavailable', () => {
-    const request = new Request('http://localhost', {
-      headers: { 'X-Forwarded-For': '203.0.113.10' },
-    })
+    const request = new Request('http://localhost', { headers: { 'X-Forwarded-For': '203.0.113.10' } })
 
     expect(withClientAddress(request, undefined).headers.has('x-forwarded-for')).toBeFalse()
   })

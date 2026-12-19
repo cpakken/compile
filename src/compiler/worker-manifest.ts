@@ -31,9 +31,7 @@ export async function readWorkerManifest(manifestPath: string): Promise<WorkerEn
 
   for (const [name, value] of entries) {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
-      throw new Error(
-        `Worker name must use lowercase letters, numbers, and single hyphens: ${name}`
-      )
+      throw new Error(`Worker name must use lowercase letters, numbers, and single hyphens: ${name}`)
     }
 
     const relativePath = readNonEmptyString(value, `Worker manifest entry ${name}`)
@@ -59,11 +57,7 @@ function resolveManifestPath(directory: string, value: string, name: string): st
 
   const entry = path.resolve(directory, value)
   const relativeEntry = path.relative(directory, entry)
-  if (
-    relativeEntry === '..' ||
-    relativeEntry.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(relativeEntry)
-  ) {
+  if (relativeEntry === '..' || relativeEntry.startsWith(`..${path.sep}`) || path.isAbsolute(relativeEntry)) {
     throw new Error(`Worker manifest entry ${name} must stay inside the manifest directory.`)
   }
 

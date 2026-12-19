@@ -80,10 +80,7 @@ export async function discoverAssets(config: ResolvedAssetConfig): Promise<Disco
         contentType: file.type || getContentType(absolutePath),
         size: fileStat.size,
         hash,
-        immutable:
-          typeof config.immutable === 'boolean'
-            ? config.immutable
-            : HASHED_FILENAME_PATTERN.test(path.basename(relativePath)),
+        immutable: typeof config.immutable === 'boolean' ? config.immutable : HASHED_FILENAME_PATTERN.test(path.basename(relativePath)),
       }
     })
   )

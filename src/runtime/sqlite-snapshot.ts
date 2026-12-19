@@ -7,9 +7,7 @@ export interface SqliteSnapshotOptions {
   destination: string
 }
 
-export async function createVerifiedSqliteSnapshot(
-  options: SqliteSnapshotOptions
-): Promise<string> {
+export async function createVerifiedSqliteSnapshot(options: SqliteSnapshotOptions): Promise<string> {
   const source = path.resolve(process.cwd(), options.source)
   const destinationDirectory = path.resolve(process.cwd(), options.destination)
   const sourceStatus = await lstat(source).catch(() => undefined)
@@ -24,10 +22,7 @@ export async function createVerifiedSqliteSnapshot(
   const extension = path.extname(source) || '.sqlite'
   const baseName = path.basename(source, path.extname(source))
   const timestamp = fileTimestamp()
-  const destination = path.join(
-    destinationDirectory,
-    `${baseName}.before-migration-${timestamp}-${crypto.randomUUID().slice(0, 8)}${extension}`
-  )
+  const destination = path.join(destinationDirectory, `${baseName}.before-migration-${timestamp}-${crypto.randomUUID().slice(0, 8)}${extension}`)
 
   try {
     const database = new Database(source, { readonly: true, strict: true })
@@ -98,9 +93,7 @@ function verifySqlite(databasePath: string, label: string): void {
     if (quickCheck.length !== 1 || Object.values(quickCheck[0] ?? {})[0] !== 'ok') {
       throw new Error(`${label} failed SQLite quick_check: ${databasePath}`)
     }
-    const foreignKeyFailures = database
-      .query<Record<string, unknown>, []>('PRAGMA foreign_key_check')
-      .all()
+    const foreignKeyFailures = database.query<Record<string, unknown>, []>('PRAGMA foreign_key_check').all()
     if (foreignKeyFailures.length > 0) {
       throw new Error(`${label} failed SQLite foreign_key_check: ${databasePath}`)
     }
@@ -111,8 +104,5 @@ function verifySqlite(databasePath: string, label: string): void {
 
 function isPathInside(candidate: string, parent: string): boolean {
   const relative = path.relative(parent, candidate)
-  return (
-    relative === '' ||
-    (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative))
-  )
+  return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative))
 }

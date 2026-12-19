@@ -4,12 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { compileProject } from '../../src/compiler'
 import { resolveCompileConfig } from '../../src/config'
-import {
-  getDistinctPorts,
-  getHostCompileTarget,
-  signExecutableForCurrentPlatform,
-  waitForServer,
-} from './support'
+import { getDistinctPorts, getHostCompileTarget, signExecutableForCurrentPlatform, waitForServer } from './support'
 
 interface SpaVariant {
   label: string
@@ -35,34 +30,17 @@ for (const variant of SPA_VARIANTS) {
       projectDirectory = await mkdtemp(path.join(tmpdir(), 'bun-single-compile-spa-'))
       const assetsDirectory = path.join(projectDirectory, 'public')
       await mkdir(path.join(assetsDirectory, 'assets'), { recursive: true })
-      await writeFile(
-        path.join(assetsDirectory, 'index.html'),
-        '<!doctype html><title>Standalone SPA</title><script src="/assets/app-1Zyn-wFv.js"></script>'
-      )
-      await writeFile(
-        path.join(assetsDirectory, 'assets', 'app-1Zyn-wFv.js'),
-        'globalThis.appLoaded = true'
-      )
+      await writeFile(path.join(assetsDirectory, 'index.html'), '<!doctype html><title>Standalone SPA</title><script src="/assets/app-1Zyn-wFv.js"></script>')
+      await writeFile(path.join(assetsDirectory, 'assets', 'app-1Zyn-wFv.js'), 'globalThis.appLoaded = true')
       const [selectedPort] = await getDistinctPorts(1)
       if (!selectedPort) throw new Error('Unable to select a test port.')
       port = selectedPort
 
       const config = resolveCompileConfig(
         {
-          application: {
-            kind: 'spa',
-            assets: 'public',
-          },
-          executable: {
-            name: 'standalone-spa',
-            outputDirectory: 'dist',
-            targets: [getHostCompileTarget()],
-            aot: variant.aot,
-            trim: variant.trim,
-          },
-          runtime: {
-            name: 'Standalone SPA',
-          },
+          application: { kind: 'spa', assets: 'public' },
+          executable: { name: 'standalone-spa', outputDirectory: 'dist', targets: [getHostCompileTarget()], aot: variant.aot, trim: variant.trim },
+          runtime: { name: 'Standalone SPA' },
         },
         projectDirectory
       )
@@ -77,11 +55,7 @@ for (const variant of SPA_VARIANTS) {
 
       serverProcess = Bun.spawn([outputFile], {
         cwd: projectDirectory,
-        env: {
-          ...process.env,
-          HOST: '127.0.0.1',
-          PORT: String(port),
-        },
+        env: { ...process.env, HOST: '127.0.0.1', PORT: String(port) },
         stdout: 'ignore',
         stderr: 'pipe',
       })
@@ -118,14 +92,9 @@ describe('AOT target validation', () => {
   test('fails clearly when AOT is requested for a non-host target', async () => {
     const projectDirectory = await mkdtemp(path.join(tmpdir(), 'bun-single-compile-aot-target-'))
     try {
-      const foreignTarget =
-        process.platform === 'win32' ? 'bun-darwin-arm64' : 'bun-windows-x64'
+      const foreignTarget = process.platform === 'win32' ? 'bun-darwin-arm64' : 'bun-windows-x64'
       const config = resolveCompileConfig(
-        {
-          application: { kind: 'spa', assets: 'public' },
-          executable: { name: 'example', targets: [foreignTarget], aot: true },
-          runtime: { name: 'Example' },
-        },
+        { application: { kind: 'spa', assets: 'public' }, executable: { name: 'example', targets: [foreignTarget], aot: true }, runtime: { name: 'Example' } },
         projectDirectory
       )
 

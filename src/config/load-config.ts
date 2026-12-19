@@ -1,5 +1,5 @@
-import { pathToFileURL } from 'node:url'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { resolveCompileConfig, type ResolvedCompileConfig } from './resolve-config'
 
 export async function loadCompileConfig(configPath: string): Promise<ResolvedCompileConfig> {

@@ -2,11 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { RuntimeLifecycle } from './lifecycle'
 import { prepareRuntimeLifecycle, readRuntimeLifecycle } from './lifecycle'
 
-const backup = {
-  kind: 'sqlite' as const,
-  path: 'data/app.sqlite',
-  destination: 'data/migration-backups',
-}
+const backup = { kind: 'sqlite' as const, path: 'data/app.sqlite', destination: 'data/migration-backups' }
 
 describe('runtime lifecycle preparation', () => {
   test('verifies a current database and reports application health', async () => {
@@ -31,12 +27,7 @@ describe('runtime lifecycle preparation', () => {
       },
     }
 
-    expect(
-      await prepareRuntimeLifecycle({
-        applicationName: 'Example',
-        lifecycle,
-      })
-    ).toBe('ready')
+    expect(await prepareRuntimeLifecycle({ applicationName: 'Example', lifecycle })).toBe('ready')
     expect(calls).toEqual(['inspect', 'verify', 'health'])
   })
 
@@ -59,14 +50,7 @@ describe('runtime lifecycle preparation', () => {
         },
       })
     ).toBe('ready')
-    expect(calls).toEqual([
-      'inspect',
-      'confirm',
-      'snapshot:data/app.sqlite',
-      'apply',
-      'verify',
-      'health',
-    ])
+    expect(calls).toEqual(['inspect', 'confirm', 'snapshot:data/app.sqlite', 'apply', 'verify', 'health'])
   })
 
   test('leaves the database untouched when migration is declined', async () => {
@@ -116,13 +100,7 @@ describe('runtime lifecycle preparation', () => {
     expect(failure.message).toContain('restored from the pre-migration backup and is unchanged')
     expect(failure.message).toContain('/retained/app.sqlite')
     expect((failure.cause as Error).message).toBe('no such column')
-    expect(calls).toEqual([
-      'inspect',
-      'snapshot',
-      'apply',
-      'close',
-      'restore:/backup/app.sqlite->data/app.sqlite',
-    ])
+    expect(calls).toEqual(['inspect', 'snapshot', 'apply', 'close', 'restore:/backup/app.sqlite->data/app.sqlite'])
   })
 
   test('restores the snapshot when verification fails after migrating', async () => {
@@ -136,14 +114,7 @@ describe('runtime lifecycle preparation', () => {
     const failure = await prepareFailingMigration(lifecycle, calls)
 
     expect(failure.message).toContain('restored from the pre-migration backup')
-    expect(calls).toEqual([
-      'inspect',
-      'snapshot',
-      'apply',
-      'verify',
-      'close',
-      'restore:/backup/app.sqlite->data/app.sqlite',
-    ])
+    expect(calls).toEqual(['inspect', 'snapshot', 'apply', 'verify', 'close', 'restore:/backup/app.sqlite->data/app.sqlite'])
   })
 
   test('explains the manual restore when the automatic restore fails', async () => {
@@ -158,13 +129,8 @@ describe('runtime lifecycle preparation', () => {
     })
 
     expect(failure).toBeInstanceOf(AggregateError)
-    expect(failure.message).toContain(
-      'replace data/app.sqlite with the backup /backup/app.sqlite'
-    )
-    expect((failure as AggregateError).errors.map((error: Error) => error.message)).toEqual([
-      'no such column',
-      'file is locked',
-    ])
+    expect(failure.message).toContain('replace data/app.sqlite with the backup /backup/app.sqlite')
+    expect((failure as AggregateError).errors.map((error: Error) => error.message)).toEqual(['no such column', 'file is locked'])
   })
 
   test('does not restore when verification fails without a migration', async () => {
@@ -183,9 +149,7 @@ describe('runtime lifecycle preparation', () => {
       },
     }
 
-    await expect(
-      prepareRuntimeLifecycle({ applicationName: 'Example', lifecycle })
-    ).rejects.toThrow('quick_check failed')
+    await expect(prepareRuntimeLifecycle({ applicationName: 'Example', lifecycle })).rejects.toThrow('quick_check failed')
     expect(calls).toEqual([])
   })
 
@@ -216,25 +180,15 @@ describe('runtime lifecycle preparation', () => {
         },
       },
     }
-    expect(
-      await prepareRuntimeLifecycle({
-        applicationName: 'Example',
-        lifecycle,
-        interactive: false,
-      })
-    ).toBe('ready')
+    expect(await prepareRuntimeLifecycle({ applicationName: 'Example', lifecycle, interactive: false })).toBe('ready')
     expect(calls).toEqual(['inspect', 'apply', 'verify'])
   })
 
   test('does not attempt an interactive migration without a terminal', async () => {
     const calls: string[] = []
-    await expect(
-      prepareRuntimeLifecycle({
-        applicationName: 'Example',
-        lifecycle: pendingLifecycle(calls),
-        interactive: false,
-      })
-    ).rejects.toThrow('no interactive terminal')
+    await expect(prepareRuntimeLifecycle({ applicationName: 'Example', lifecycle: pendingLifecycle(calls), interactive: false })).rejects.toThrow(
+      'no interactive terminal'
+    )
     expect(calls).toEqual(['inspect'])
   })
 
@@ -248,12 +202,7 @@ describe('runtime lifecycle preparation', () => {
         },
       },
     }
-    await expect(
-      prepareRuntimeLifecycle({
-        applicationName: 'Example',
-        lifecycle,
-      })
-    ).rejects.toThrow('database is newer')
+    await expect(prepareRuntimeLifecycle({ applicationName: 'Example', lifecycle })).rejects.toThrow('database is newer')
   })
 })
 

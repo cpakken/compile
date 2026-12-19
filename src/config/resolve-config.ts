@@ -1,12 +1,6 @@
 import path from 'node:path'
+import type { AssetConfig, BunSingleCompileConfig, CompileTarget, PortRange, WindowsExecutableConfig } from './types'
 import { getHostCompileTarget } from '../targets'
-import type {
-  AssetConfig,
-  BunSingleCompileConfig,
-  CompileTarget,
-  PortRange,
-  WindowsExecutableConfig,
-} from './types'
 
 export interface ResolvedAssetConfig {
   directory: string
@@ -17,17 +11,7 @@ export interface ResolvedAssetConfig {
 }
 
 export type ResolvedApplicationConfig =
-  | {
-      kind: 'fetch'
-      entry: string
-      assets?: ResolvedAssetConfig
-      workers?: string
-    }
-  | {
-      kind: 'spa'
-      assets: ResolvedAssetConfig
-      fallback: string
-    }
+  { kind: 'fetch'; entry: string; assets?: ResolvedAssetConfig; workers?: string } | { kind: 'spa'; assets: ResolvedAssetConfig; fallback: string }
 
 export interface ResolvedExecutableConfig {
   name: string
@@ -60,10 +44,7 @@ const DEFAULT_PORT = 3000
 const DEFAULT_OUTPUT_DIRECTORY = 'dist/bin'
 const DEFAULT_SPA_FALLBACK = 'index.html'
 
-export function resolveCompileConfig(
-  input: unknown,
-  projectDirectory: string
-): ResolvedCompileConfig {
+export function resolveCompileConfig(input: unknown, projectDirectory: string): ResolvedCompileConfig {
   const config = readConfig(input)
   const absoluteProjectDirectory = path.resolve(projectDirectory)
 
@@ -78,43 +59,19 @@ export function resolveCompileConfig(
 function readConfig(input: unknown): BunSingleCompileConfig {
   const config = readRecord(input, 'Compile configuration')
   return {
-    application: readRecord(
-      config.application,
-      'application'
-    ) as unknown as BunSingleCompileConfig['application'],
-    executable: readRecord(
-      config.executable,
-      'executable'
-    ) as unknown as BunSingleCompileConfig['executable'],
-    runtime: readRecord(
-      config.runtime,
-      'runtime'
-    ) as unknown as BunSingleCompileConfig['runtime'],
+    application: readRecord(config.application, 'application') as unknown as BunSingleCompileConfig['application'],
+    executable: readRecord(config.executable, 'executable') as unknown as BunSingleCompileConfig['executable'],
+    runtime: readRecord(config.runtime, 'runtime') as unknown as BunSingleCompileConfig['runtime'],
   }
 }
 
-function resolveApplication(
-  input: BunSingleCompileConfig['application'],
-  projectDirectory: string
-): ResolvedApplicationConfig {
+function resolveApplication(input: BunSingleCompileConfig['application'], projectDirectory: string): ResolvedApplicationConfig {
   if (input.kind === 'fetch') {
     return {
       kind: 'fetch',
-      entry: resolveProjectPath(
-        readNonEmptyString(input.entry, 'application.entry'),
-        projectDirectory
-      ),
-      assets:
-        input.assets === undefined
-          ? undefined
-          : resolveAssets(input.assets, projectDirectory, 'application.assets'),
-      workers:
-        input.workers === undefined
-          ? undefined
-          : resolveProjectPath(
-              readNonEmptyString(input.workers, 'application.workers'),
-              projectDirectory
-            ),
+      entry: resolveProjectPath(readNonEmptyString(input.entry, 'application.entry'), projectDirectory),
+      assets: input.assets === undefined ? undefined : resolveAssets(input.assets, projectDirectory, 'application.assets'),
+      workers: input.workers === undefined ? undefined : resolveProjectPath(readNonEmptyString(input.workers, 'application.workers'), projectDirectory),
     }
   }
 
@@ -129,21 +86,11 @@ function resolveApplication(
   throw new Error('application.kind must be either "fetch" or "spa".')
 }
 
-function resolveAssets(
-  input: string | AssetConfig,
-  projectDirectory: string,
-  label: string
-): ResolvedAssetConfig {
-  const config: AssetConfig =
-    typeof input === 'string'
-      ? { directory: input }
-      : (readRecord(input, label) as unknown as AssetConfig)
+function resolveAssets(input: string | AssetConfig, projectDirectory: string, label: string): ResolvedAssetConfig {
+  const config: AssetConfig = typeof input === 'string' ? { directory: input } : (readRecord(input, label) as unknown as AssetConfig)
 
   return {
-    directory: resolveProjectPath(
-      readNonEmptyString(config.directory, `${label}.directory`),
-      projectDirectory
-    ),
+    directory: resolveProjectPath(readNonEmptyString(config.directory, `${label}.directory`), projectDirectory),
     routePrefix: normalizeRoutePrefix(config.routePrefix ?? '/'),
     include: readStringArray(config.include ?? ['**/*'], `${label}.include`),
     exclude: readStringArray(config.exclude ?? [], `${label}.exclude`),
@@ -151,10 +98,7 @@ function resolveAssets(
   }
 }
 
-function resolveExecutable(
-  input: BunSingleCompileConfig['executable'],
-  projectDirectory: string
-): ResolvedExecutableConfig {
+function resolveExecutable(input: BunSingleCompileConfig['executable'], projectDirectory: string): ResolvedExecutableConfig {
   const name = readNonEmptyString(input.name, 'executable.name')
   if (name !== path.basename(name) || name.includes('\\')) {
     throw new Error('executable.name must be a file name without directory segments.')
@@ -170,16 +114,8 @@ function resolveExecutable(
 
   return {
     name,
-    outputDirectory: resolveProjectPath(
-      readNonEmptyString(
-        input.outputDirectory ?? DEFAULT_OUTPUT_DIRECTORY,
-        'executable.outputDirectory'
-      ),
-      projectDirectory
-    ),
-    targets: targets.map(
-      (target) => readNonEmptyString(target, 'executable.targets') as CompileTarget
-    ),
+    outputDirectory: resolveProjectPath(readNonEmptyString(input.outputDirectory ?? DEFAULT_OUTPUT_DIRECTORY, 'executable.outputDirectory'), projectDirectory),
+    targets: targets.map((target) => readNonEmptyString(target, 'executable.targets') as CompileTarget),
     aot: readBoolean(input.aot ?? false, 'executable.aot'),
     trim: readBoolean(input.trim ?? false, 'executable.trim'),
     windows: resolveWindowsConfig(input.windows, projectDirectory),
@@ -189,10 +125,7 @@ function resolveExecutable(
   }
 }
 
-function resolveWindowsConfig(
-  input: unknown,
-  projectDirectory: string
-): WindowsExecutableConfig | undefined {
+function resolveWindowsConfig(input: unknown, projectDirectory: string): WindowsExecutableConfig | undefined {
   if (input === undefined) return undefined
   const record = readRecord(input, 'executable.windows')
   const resolved: WindowsExecutableConfig = {}
@@ -201,10 +134,7 @@ function resolveWindowsConfig(
     resolved.hideConsole = readBoolean(record.hideConsole, 'executable.windows.hideConsole')
   }
   if (record.icon !== undefined) {
-    resolved.icon = resolveProjectPath(
-      readNonEmptyString(record.icon, 'executable.windows.icon'),
-      projectDirectory
-    )
+    resolved.icon = resolveProjectPath(readNonEmptyString(record.icon, 'executable.windows.icon'), projectDirectory)
   }
   for (const field of ['title', 'publisher', 'version', 'description', 'copyright'] as const) {
     if (record[field] !== undefined) {
@@ -217,10 +147,7 @@ function resolveWindowsConfig(
 
 function resolveRuntime(input: BunSingleCompileConfig['runtime']): ResolvedRuntimeConfig {
   const fallbackPorts = input.fallbackPorts
-    ? {
-        start: readPort(input.fallbackPorts.start, 'runtime.fallbackPorts.start'),
-        end: readPort(input.fallbackPorts.end, 'runtime.fallbackPorts.end'),
-      }
+    ? { start: readPort(input.fallbackPorts.start, 'runtime.fallbackPorts.start'), end: readPort(input.fallbackPorts.end, 'runtime.fallbackPorts.end') }
     : undefined
 
   if (fallbackPorts && fallbackPorts.start > fallbackPorts.end) {
@@ -245,9 +172,7 @@ function normalizeRoutePrefix(value: string): string {
 }
 
 function normalizeRelativeAssetPath(value: string): string {
-  const normalized = readNonEmptyString(value, 'application.fallback')
-    .replaceAll('\\', '/')
-    .replace(/^\/+/, '')
+  const normalized = readNonEmptyString(value, 'application.fallback').replaceAll('\\', '/').replace(/^\/+/, '')
 
   if (normalized === '..' || normalized.startsWith('../') || normalized.includes('/../')) {
     throw new Error('application.fallback must stay inside the assets directory.')

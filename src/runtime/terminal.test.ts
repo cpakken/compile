@@ -7,11 +7,7 @@ describe('fatal error acknowledgement', () => {
     const output = new TestOutput(true)
     let completed = false
 
-    const acknowledgement = waitForFatalErrorAcknowledgement({
-      platform: 'win32',
-      input,
-      output,
-    }).then(() => {
+    const acknowledgement = waitForFatalErrorAcknowledgement({ platform: 'win32', input, output }).then(() => {
       completed = true
     })
 
