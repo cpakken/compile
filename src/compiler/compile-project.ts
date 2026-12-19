@@ -30,7 +30,7 @@ export interface CompileResult {
 
 // AOT warnings indicating a Worker or module target could not be resolved statically and will
 // fail at runtime inside the compiled executable.
-const FATAL_AOT_WARNING_CODES = new Set(['TS100082', 'TS100168', 'TS100169'])
+const FATAL_AOT_WARNING_CODES = new Set(['TS100081', 'TS100082', 'TS100169'])
 
 export async function compileProject(options: CompileProjectOptions): Promise<CompileResult[]> {
   const { config } = options
@@ -202,7 +202,6 @@ function processBuildLogs(
 
     if (level === 'error') {
       errors.push(formatted)
-      onWarning?.(formatted)
       continue
     }
 
