@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import path from 'node:path'
 import { resolveCompileConfig } from './resolve-config'
 
-const projectDirectory = '/tmp/example-project'
+const projectDirectory = path.resolve('/tmp/example-project')
 
 describe('resolveCompileConfig', () => {
   test('resolves a fetch application relative to its config directory', () => {
