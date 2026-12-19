@@ -6,6 +6,7 @@
       "name": "bun-single-compile",
       "dependencies": {
         "@inquirer/prompts": "^8.8.1",
+        "@types/qrcode-terminal": "^0.12.2",
         "commander": "^15.1.0",
         "get-port": "^7.2.0",
         "picocolors": "^1.1.1",
@@ -14,7 +15,6 @@
       "devDependencies": {
         "@types/bun": "^1.5.0",
         "@types/node": "^26.6.11",
-        "@types/qrcode-terminal": "^0.12.2",
         "typescript": "^7.0.2",
       },
     },
